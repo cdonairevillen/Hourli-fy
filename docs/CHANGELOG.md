@@ -3,6 +3,12 @@
 Qué se añade o cambia en cada paso, y por qué. Lo más reciente arriba.
 Formato: `## AAAA-MM-DD · rama · resumen`, con una sección por commit.
 
+## 2026-12-05 · main · `make dev` funciona en Windows
+
+- La API se lanza con `python -m fastapi dev` (Windows bloquea `fastapi.exe`, como `pytest.exe`).
+- El front, con `npm.cmd` en Windows: con `npm` a secas, el make de GnuWin32 ejecutaba ese script
+  de bash con el `bash.exe` de WSL (`C:\Windows\System32`), que no tiene Linux instalado.
+
 ## 2026-12-04 · main · Panel con barras apiladas, desglose y donut; labels sin asignar ocultas
 
 **Panel del dueño**: los filtros se quedan igual; cambia cómo se ven los datos (estilo Clockify).
