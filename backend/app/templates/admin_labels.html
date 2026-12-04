@@ -1,0 +1,96 @@
+{% extends "sqladmin/layout.html" %}
+{# Labels por persona (ver LabelsAdmin en app/admin.py): elegir espacio → tabla labels × miembros
+   con casillas. Una label sin ninguna casilla la ve todo el mundo; el dueño usa siempre todas. #}
+{% block content %}
+<div class="container-xl py-3">
+  <h2 class="mb-3">Labels por persona</h2>
+
+  {% if error %}
+  <div class="alert alert-danger">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-success">{{ message }}</div>
+  {% endif %}
+
+  {% if workspaces is defined %}
+  <form method="get" class="card">
+    <div class="card-body d-flex gap-2 align-items-end">
+      <div class="flex-fill">
+        <label class="form-label" for="workspace_id">Espacio</label>
+        <select id="workspace_id" name="workspace_id" class="form-select" required>
+          {% for ws in workspaces %}
+          <option value="{{ ws.id }}">{{ ws.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">Ver labels</button>
+    </div>
+  </form>
+
+  {% else %}
+  <p>
+    Espacio <strong>{{ workspace.name }}</strong> ·
+    <a href="{{ request.url.path }}">cambiar de espacio</a>
+  </p>
+  <p class="text-secondary">
+    Marca quién puede usar cada label (y sus sublabels). Una label sin ninguna casilla la ve todo
+    el mundo. El dueño no sale en la tabla: usa siempre todas.
+  </p>
+
+  {% if not categories %}
+  <p>Este espacio no tiene labels activas.</p>
+  {% elif not members %}
+  <p>Este espacio no tiene más miembros que el dueño.</p>
+  {% else %}
+  <form method="post" class="card mb-3">
+    <input type="hidden" name="step" value="save">
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Label</th>
+            {% for member in members %}
+            <th class="text-center">{{ member.name }}{% if member.is_ghost %} <span class="text-secondary">(fantasma)</span>{% endif %}</th>
+            {% endfor %}
+            <th>Quién la ve</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for category in categories %}
+          {% set people = assigned.get(category.id, []) %}
+          <tr>
+            <td>{{ category.name }}</td>
+            {% for member in members %}
+            <td class="text-center">
+              <input class="form-check-input" type="checkbox" name="assign"
+                     value="{{ category.id }}:{{ member.id }}"
+                     aria-label="{{ member.name }} usa {{ category.name }}"
+                     {% if member.id in people %}checked{% endif %}>
+            </td>
+            {% endfor %}
+            <td class="text-secondary">{% if people %}{{ people | length }} persona(s){% else %}Todos{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button class="btn btn-primary" type="submit">Guardar</button>
+    </div>
+  </form>
+
+  <form method="post" class="card"
+        onsubmit="return confirm('Cada persona quedará asignada a las labels con las que ya tiene horas. Las labels usadas dejarán de verlas quienes no las hayan usado. ¿Seguir?')">
+    <input type="hidden" name="step" value="history">
+    <div class="card-body">
+      <h3>Rellenar desde el historial</h3>
+      <p class="text-secondary mb-2">
+        Asigna a cada persona las labels con las que ya ha registrado horas en este espacio. Solo
+        añade, no quita a nadie. Ojo: una label que estaba para todos pasa a ser solo de quienes la
+        han usado. Después puedes corregirlo con las casillas.
+      </p>
+      <button class="btn btn-secondary" type="submit">Rellenar desde el historial</button>
+    </div>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

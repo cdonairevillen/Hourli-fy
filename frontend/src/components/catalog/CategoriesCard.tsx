@@ -7,9 +7,10 @@ import {
   ShowArchivedToggle,
 } from '@/components/catalog/ItemActions'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { apiGet, apiPatch, apiPost } from '@/lib/api'
-import type { Category, Subcategory, Workspace } from '@/lib/types'
+import { apiGet, apiPatch, apiPost, apiPut } from '@/lib/api'
+import type { Category, Member, Subcategory, Workspace } from '@/lib/types'
 
 type CatalogChange = { name?: string; archived?: boolean }
 
@@ -40,13 +41,28 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
       apiPost<Subcategory>(`${base}/${categoryId}/subcategories`, { name }),
     onSuccess: refresh,
   })
+  // Miembros del espacio, para asignar labels (la misma consulta que la pestaña Miembros).
+  const members = useQuery({
+    queryKey: ['members', workspace.id],
+    queryFn: () => apiGet<Member[]>(`/workspaces/${workspace.id}/members`),
+    enabled: workspace.is_owner,
+  })
+  const updatePeople = useMutation({
+    mutationFn: ({ id, userIds }: { id: string; userIds: string[] }) =>
+      apiPut<Category>(`${base}/${id}/members`, { user_ids: userIds }),
+    onSuccess: refresh,
+  })
   const updateSubcategory = useMutation({
     mutationFn: ({ sub, ...body }: CatalogChange & { sub: Subcategory }) =>
       apiPatch<Subcategory>(`${base}/${sub.category_id}/subcategories/${sub.id}`, body),
     onSuccess: refresh,
   })
   const error =
-    createCategory.error ?? updateCategory.error ?? createSubcategory.error ?? updateSubcategory.error
+    createCategory.error ??
+    updateCategory.error ??
+    createSubcategory.error ??
+    updateSubcategory.error ??
+    updatePeople.error
 
   return (
     <Card>
@@ -82,13 +98,24 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
                 />
                 {category.archived && <Badge variant="secondary">Archivada</Badge>}
               </div>
-              {canEdit && (
-                <ArchiveButton
-                  archived={category.archived}
-                  onToggle={() =>
-                    updateCategory.mutate({ id: category.id, archived: !category.archived })
-                  }
-                />
+              {workspace.is_owner && (
+                <div className="flex items-center gap-2">
+                  <LabelPeople
+                    userIds={category.user_ids}
+                    members={members.data ?? []}
+                    canEdit={canEdit}
+                    saving={updatePeople.isPending}
+                    onSave={(userIds) => updatePeople.mutateAsync({ id: category.id, userIds })}
+                  />
+                  {canEdit && (
+                    <ArchiveButton
+                      archived={category.archived}
+                      onToggle={() =>
+                        updateCategory.mutate({ id: category.id, archived: !category.archived })
+                      }
+                    />
+                  )}
+                </div>
               )}
             </div>
 
@@ -126,5 +153,85 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
         ))}
       </CardContent>
     </Card>
+  )
+}
+
+// Quién puede usar la label (solo lo ve el dueño). Sin nadie marcado la ve todo el mundo; con
+// alguien marcado, solo esas personas (el dueño siempre puede usarlas todas). Las sublabels van
+// con su label.
+function LabelPeople({
+  userIds,
+  members,
+  canEdit,
+  saving,
+  onSave,
+}: {
+  userIds: string[]
+  members: Member[]
+  canEdit: boolean
+  saving: boolean
+  onSave: (userIds: string[]) => Promise<unknown>
+}) {
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<string[]>(userIds)
+  // El dueño no se asigna: ya usa todas las labels.
+  const people = members.filter((m) => !m.is_owner)
+  const names = userIds.map((id) => members.find((m) => m.user_id === id)?.name ?? '¿?')
+  const summary =
+    userIds.length === 0 ? 'Todos' : names.length <= 2 ? names.join(', ') : `${names.length} personas`
+
+  function toggle(id: string, checked: boolean) {
+    setSelected(checked ? [...selected, id] : selected.filter((s) => s !== id))
+  }
+
+  return (
+    <div className="relative">
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 max-w-48 text-xs"
+        disabled={!canEdit}
+        title="Quién puede usar esta label"
+        onClick={() => {
+          setSelected(userIds)
+          setOpen(!open)
+        }}
+      >
+        <span className="truncate">Personas: {summary}</span>
+      </Button>
+      {open && (
+        <div className="absolute right-0 z-10 mt-1 flex w-64 flex-col gap-2 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-md">
+          <p className="text-xs text-muted-foreground">
+            Sin nadie marcado, la ve todo el mundo. Marca personas para que solo la vean ellas.
+          </p>
+          {people.length === 0 && <p className="text-muted-foreground">Aún no hay más miembros.</p>}
+          <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+            {people.map((m) => (
+              <label key={m.user_id} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(m.user_id)}
+                  onChange={(event) => toggle(m.user_id, event.target.checked)}
+                />
+                <span className="truncate">{m.name}</span>
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              className="h-7 text-xs"
+              disabled={saving}
+              onClick={() => onSave(selected).then(() => setOpen(false), () => {})}
+            >
+              Guardar
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

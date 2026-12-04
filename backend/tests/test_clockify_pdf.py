@@ -119,12 +119,12 @@ def build_clockify_pdf(
 def simple_entry(**changes) -> FakeEntry:
     values = dict(
         day="30/12/2024",
-        user="José Antonio Muñoz García",
+        user="Marta Núñez García",
         start="20:30:00",
         end="21:00:00",
         duration="00:30:00",
-        description=["Añadir mapita de Granada"],
-        project=["Scripts & scores - Guion - Acto 1 principal"],
+        description=["Añadir mapita de la ciudad"],
+        project=["Guion y música - Guion - Acto 1 principal"],
     )
     return FakeEntry(**(values | changes))
 
@@ -137,9 +137,9 @@ def test_lee_una_entrada_con_sus_columnas():
     assert report.period == "01/01/2024 - 31/12/2024"
     assert report.total_seconds == 1800
     [entry] = report.entries
-    assert entry.user_name == "José Antonio Muñoz García"
-    assert entry.description == "Añadir mapita de Granada"
-    assert entry.project_line == "Scripts & scores - Guion - Acto 1 principal"
+    assert entry.user_name == "Marta Núñez García"
+    assert entry.description == "Añadir mapita de la ciudad"
+    assert entry.project_line == "Guion y música - Guion - Acto 1 principal"
     assert entry.start == datetime(2024, 12, 30, 20, 30)
     assert entry.end == datetime(2024, 12, 30, 21, 0)
     assert entry.duration_seconds == 1800
@@ -147,18 +147,18 @@ def test_lee_una_entrada_con_sus_columnas():
 
 def test_descripcion_y_proyecto_partidos_en_varias_lineas():
     entry = simple_entry(
-        description=["Añadir mapita de Granada al documento espacios y", "escenarios"],
+        description=["Añadir mapita de la ciudad al documento espacios y", "escenarios"],
         project=[
-            "Scripts & scores - Banda sonora - 5. Réquiem por un",
+            "Guion y música - Banda sonora - 5. Tema largo de un",
             "maestro (Acto 1 escena 3)",
         ],
     )
 
     [parsed] = parse_clockify_pdf(build_clockify_pdf([entry], total="0:30:00")).entries
 
-    assert parsed.description == "Añadir mapita de Granada al documento espacios y escenarios"
+    assert parsed.description == "Añadir mapita de la ciudad al documento espacios y escenarios"
     assert parsed.project_line == (
-        "Scripts & scores - Banda sonora - 5. Réquiem por un maestro (Acto 1 escena 3)"
+        "Guion y música - Banda sonora - 5. Tema largo de un maestro (Acto 1 escena 3)"
     )
 
 
@@ -188,7 +188,7 @@ def test_entradas_que_cruzan_de_pagina_y_muchas_paginas():
 
     assert len(report.entries) == 28
     assert report.entries_seconds == report.total_seconds
-    assert report.entries[3].project_line == "Scripts & scores - Guion - Acto 1 principal"
+    assert report.entries[3].project_line == "Guion y música - Guion - Acto 1 principal"
     assert report.entries[3].start == datetime(2024, 12, 4, 20, 30)
 
 

@@ -8,9 +8,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.models import Category, Project, Subcategory, TimeEntry
+from app.models import Category, Project, Subcategory, TimeEntry, Workspace
 from app.models.common import utc_now
 from app.schemas import TimeEntryRead
+from app.services.access import can_use_category
 
 MAX_DURATION = timedelta(hours=24)
 # Las fechas se guardan en UTC, pero los días (filtros, periodos) son los de España.
@@ -69,6 +70,7 @@ def validate_catalog(
     subcategory_id: uuid.UUID | None,
     changed: set[str],
     allowed_project_ids: set | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> None:
     """Proyecto, label y sublabel deben existir en este espacio y la sublabel ser de la label.
 
@@ -89,6 +91,12 @@ def validate_catalog(
         raise invalid("La label no existe en este espacio")
     if "category_id" in changed and category.archived:
         raise invalid("La label está archivada")
+    # user_id: quien registra. Una label asignada a otras personas no la puede elegir (como con
+    # "archivada", solo al elegirla: un registro antiguo con esa label se sigue pudiendo editar).
+    if user_id is not None and "category_id" in changed:
+        workspace = session.get_one(Workspace, workspace_id)
+        if not can_use_category(session, workspace, user_id, category.id):
+            raise invalid("Esa label no está asignada a ti")
 
     if subcategory_id is None:
         return

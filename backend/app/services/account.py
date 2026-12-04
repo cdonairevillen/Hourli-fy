@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 
 from app.models import Membership, ProjectMember, User, Workspace
 from app.models.common import utc_now
+from app.services.access import revoke_categories
 from app.services.entries import find_running, stop_entry
 from app.services.passwords import invalidate_reset_tokens
 
@@ -41,6 +42,7 @@ def delete_account(session: Session, user: User) -> None:
     for membership in memberships:
         membership.removed_at = now
         session.add(membership)
+        revoke_categories(session, membership.workspace_id, user.id)
     granted = session.exec(
         select(ProjectMember).where(
             ProjectMember.user_id == user.id, ProjectMember.removed_at.is_(None)

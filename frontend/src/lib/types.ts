@@ -86,6 +86,8 @@ export type Category = {
   name: string
   archived: boolean
   subcategories: Subcategory[]
+  // Personas asignadas a la label. Vacía = la ve todo el mundo.
+  user_ids: string[]
 }
 
 // Una tarea ya hecha por mí en un proyecto (autocompletar): título y label/sublabel de su último uso.

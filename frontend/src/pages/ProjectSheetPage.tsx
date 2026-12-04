@@ -85,16 +85,16 @@ export function ProjectSheetPage() {
       </div>
 
       {canWrite ? (
-        <TaskForm wid={wid} projectId={pid} categories={catalog.activeCategories} />
+        <TaskForm wid={wid} projectId={pid} categories={catalog.myCategories} />
       ) : (
         <p className="text-sm text-muted-foreground">
           {workspace.archived ? 'El espacio' : 'El proyecto'} está archivado: no se pueden
           añadir tareas.
         </p>
       )}
-      {canWrite && catalog.activeCategories.length === 0 && (
+      {canWrite && catalog.myCategories.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Aún no hay labels en este espacio. El dueño las crea en la pestaña Catálogo.
+          No tienes labels disponibles. El dueño las crea (y las asigna) en la pestaña Catálogo.
         </p>
       )}
 
@@ -119,7 +119,7 @@ export function ProjectSheetPage() {
                 <EntryRow
                   key={entry.id}
                   entry={entry}
-                  categories={catalog.activeCategories}
+                  categories={catalog.myCategories}
                   labelText={catalog.labelText}
                   canEdit={!workspace.archived}
                 />

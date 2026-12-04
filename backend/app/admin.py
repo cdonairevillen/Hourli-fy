@@ -39,6 +39,11 @@ from app.models import (
     Workspace,
 )
 from app.schemas import ImportOptions, ImportPersonChoice
+from app.services.access import (
+    assign_categories_from_history,
+    category_user_ids,
+    replace_category_users,
+)
 from app.services.clockify_import import (
     MAX_PDF_BYTES,
     active_members,
@@ -281,6 +286,94 @@ def handle_import_form(form) -> dict:
         return {"workspace": workspace, "result": result}
 
 
+class LabelsAdmin(BaseView):
+    """Quién usa cada label, espacio a espacio: una tabla de casillas (labels × miembros) que se
+    guarda de una vez, y un botón para rellenarla con lo que cada uno ya ha registrado. Usa los
+    mismos servicios que la ruta del dueño (services/access.py)."""
+
+    name = "Labels por persona"
+    icon = "fa-solid fa-user-tag"
+
+    @expose("/labels", methods=["GET", "POST"], identity="labels")
+    async def labels_page(self, request: Request):
+        form = await request.form() if request.method == "POST" else None
+        context = await run_in_threadpool(handle_labels_page, request.query_params, form)
+        status_code = 400 if "error" in context else 200
+        return await self.templates.TemplateResponse(
+            request, "admin_labels.html", context, status_code=status_code
+        )
+
+
+def handle_labels_page(params, form) -> dict:
+    """Sin espacio: la lista para elegir. Con espacio: guarda (step=save) o rellena desde el
+    historial (step=history) si llega el formulario, y devuelve la tabla."""
+    context: dict = {}
+    with admin_session_maker() as session:
+        workspace = None
+        try:
+            if params.get("workspace_id"):
+                workspace = session.get(Workspace, uuid.UUID(params["workspace_id"]))
+        except ValueError:
+            pass
+        if workspace is None:
+            context["workspaces"] = session.exec(
+                select(Workspace).where(Workspace.archived.is_(False)).order_by(Workspace.name)
+            ).all()
+            return context
+
+        active_categories = (
+            select(Category)
+            .where(Category.workspace_id == workspace.id, Category.archived.is_(False))
+            .order_by(Category.created_at)
+        )
+        step = form.get("step") if form is not None else None
+        try:
+            if step == "save":
+                # Casillas marcadas: "label:persona". Una label sin ninguna queda para todos.
+                ids = session.exec(active_categories.with_only_columns(Category.id)).all()
+                wanted: dict[uuid.UUID, set] = {category_id: set() for category_id in ids}
+                for value in form.getlist("assign"):
+                    category_id, user_id = (uuid.UUID(part) for part in str(value).split(":"))
+                    if category_id in wanted:
+                        wanted[category_id].add(user_id)
+                for category_id, user_ids in wanted.items():
+                    replace_category_users(session, workspace.id, category_id, user_ids)
+                session.commit()
+                context["message"] = "Guardado."
+            elif step == "history":
+                added = assign_categories_from_history(session, workspace)
+                session.commit()
+                context["message"] = f"{added} asignaciones nuevas desde el historial."
+        except ValueError:
+            session.rollback()
+            context["error"] = "Formulario no válido: vuelve a cargar la página."
+        except HTTPException as error:
+            session.rollback()
+            context["error"] = str(error.detail)
+        if step in ("save", "history") and "error" not in context:
+            logger.warning("Labels por persona en %s: %s", workspace.id, context["message"])
+
+        # Se carga después de guardar: el commit deja caducados los objetos ya leídos y la
+        # plantilla se pinta con la sesión cerrada.
+        session.refresh(workspace)
+        categories = session.exec(active_categories).all()
+        members = sorted(
+            (
+                user
+                for _, user in active_members(session, workspace.id)
+                if user.id != workspace.owner_id
+            ),
+            key=lambda user: user.name.lower(),
+        )
+        context |= {
+            "workspace": workspace,
+            "categories": categories,
+            "members": members,
+            "assigned": category_user_ids(session, workspace.id),
+        }
+    return context
+
+
 class WorkspaceAdmin(ModelView, model=Workspace):
     name_plural = "Espacios"
     icon = "fa-solid fa-building"
@@ -398,4 +491,5 @@ def setup_admin(app: FastAPI) -> Admin:
     for view in ADMIN_VIEWS:
         admin.add_view(view)
     admin.add_view(ImportAdmin)
+    admin.add_view(LabelsAdmin)
     return admin

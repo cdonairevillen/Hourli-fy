@@ -5,10 +5,10 @@ Es una función pura: recibe los bytes del PDF y devuelve las entradas, sin toca
 Cómo es el PDF (una entrada ocupa varias líneas):
 
     Fecha       Descripción                        Duración             Usuario
-    30/12/2024  Añadir mapita de Granada al ...    00:30:00             José Antonio Muñoz
+    30/12/2024  Añadir mapita de la ciudad al ...    00:30:00             Marta Núñez
                 escenarios                         (negro: descripción partida en dos líneas)
                                                    20:30:00 - 21:00:00  (+1 si acaba otro día)
-                Scripts & scores - Guion - Acto 1  (gris: proyecto - tarea)
+                Guion y música - Guion - Acto 1  (gris: proyecto - tarea)
 
 No se usa el texto "plano" del PDF sino la posición X de cada palabra: así se sabe a qué columna
 pertenece aunque una descripción larga se parta en dos líneas. Las columnas se sacan de la
@@ -44,7 +44,7 @@ class ParsedEntry:
 
     user_name: str
     description: str
-    # Línea gris completa, p. ej. "Scripts & scores - Guion - Acto 1 principal" ("" si no hay).
+    # Línea gris completa, p. ej. "Guion y música - Guion - Acto 1 principal" ("" si no hay).
     project_line: str
     start: datetime
     end: datetime
@@ -225,5 +225,5 @@ def parse_clockify_pdf(data: bytes) -> ParsedReport:
 
 
 def split_project_line(line: str) -> list[str]:
-    """ "Scripts & scores - Guion - Acto 1" → ["Scripts & scores", "Guion", "Acto 1"]."""
+    """ "Guion y música - Guion - Acto 1" → ["Guion y música", "Guion", "Acto 1"]."""
     return [part.strip() for part in line.split(" - ") if part.strip()] if line else []

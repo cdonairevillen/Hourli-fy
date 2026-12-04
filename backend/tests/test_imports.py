@@ -19,7 +19,7 @@ def entry(user: str, day: str, start: str, end: str, duration: str, **changes) -
         end=end,
         duration=duration,
         description=["Composición"],
-        project=["Scripts & scores - Banda sonora - Jaleo"],
+        project=["Guion y música - Banda sonora - Tema 1"],
     )
     return FakeEntry(**(values | changes))
 
@@ -27,8 +27,8 @@ def entry(user: str, day: str, start: str, end: str, duration: str, **changes) -
 # Dos personas; diciembre es horario de invierno (UTC+1).
 BASIC = [
     entry("Bea Ruiz", "02/12/2024", "10:00:00", "12:00:00", "02:00:00"),
-    entry("Irene Félix", "02/12/2024", "10:00:00", "11:00:00", "01:00:00", project=["Reuniones"]),
-    entry("Irene Félix", "03/12/2024", "23:00:00", "01:00:00", "02:00:00", plus_days=1),
+    entry("Marta Núñez", "02/12/2024", "10:00:00", "11:00:00", "01:00:00", project=["Reuniones"]),
+    entry("Marta Núñez", "03/12/2024", "23:00:00", "01:00:00", "02:00:00", plus_days=1),
 ]
 BASIC_TOTAL = "5:00:00"
 
@@ -42,7 +42,7 @@ def preview(client: TestClient, wid: str, pdf: bytes):
 
 
 def do_import(client: TestClient, wid: str, pdf: bytes, **options):
-    options.setdefault("project_name", "Proyecto Lorca")
+    options.setdefault("project_name", "Proyecto Pepe")
     return client.post(
         f"/api/workspaces/{wid}/imports", files=upload(pdf), data={"options": json.dumps(options)}
     )
@@ -67,10 +67,10 @@ def test_vista_previa_sugiere_personas_y_labels_sin_guardar_nada(make_client, db
     people = {p["name"]: p for p in data["people"]}
     # "Bea Ruiz" no coincide con "Bea"; el email bea@... tampoco empieza por "bea ruiz".
     assert people["Bea Ruiz"]["user_id"] is None
-    assert people["Irene Félix"]["total_seconds"] == 3 * 3600
+    assert people["Marta Núñez"]["total_seconds"] == 3 * 3600
     labels = {label["project_line"]: label for label in data["labels"]}
-    jaleo = labels["Scripts & scores - Banda sonora - Jaleo"]
-    assert (jaleo["label"], jaleo["sublabel"]) == ("Scripts & scores", "Banda sonora - Jaleo")
+    jaleo = labels["Guion y música - Banda sonora - Tema 1"]
+    assert (jaleo["label"], jaleo["sublabel"]) == ("Guion y música", "Banda sonora - Tema 1")
     assert labels["Reuniones"]["sublabel"] is None
     assert db.exec(select(TimeEntry)).all() == []
 
@@ -100,23 +100,23 @@ def test_importar_crea_fantasmas_labels_y_registros_en_utc(make_client, db: Sess
     result = response.json()
     assert result["created_count"] == 3
     assert result["imported_seconds"] == 5 * 3600
-    assert sorted(result["ghosts_created"]) == ["Bea Ruiz", "Irene Félix"]
+    assert sorted(result["ghosts_created"]) == ["Bea Ruiz", "Marta Núñez"]
     members = members_by_name(ana, wid)
-    assert members["Irene Félix"]["is_ghost"] is True
-    assert members["Irene Félix"]["email"].endswith("@hourlify.invalid")
+    assert members["Marta Núñez"]["is_ghost"] is True
+    assert members["Marta Núñez"]["email"].endswith("@hourlify.invalid")
     # El fantasma solo ve el proyecto donde tiene horas.
-    assert members["Irene Félix"]["project_ids"] == [result["project_id"]]
+    assert members["Marta Núñez"]["project_ids"] == [result["project_id"]]
 
-    irene = db.exec(select(User).where(User.name == "Irene Félix")).one()
+    marta = db.exec(select(User).where(User.name == "Marta Núñez")).one()
     entries = db.exec(
-        select(TimeEntry).where(TimeEntry.user_id == irene.id).order_by(TimeEntry.start_at)
+        select(TimeEntry).where(TimeEntry.user_id == marta.id).order_by(TimeEntry.start_at)
     ).all()
     # 23:00 en Madrid (UTC+1) = 22:00 UTC; acaba al día siguiente.
     assert entries[1].start_at == datetime(2024, 12, 3, 22, 0, tzinfo=UTC)
     assert entries[1].end_at == datetime(2024, 12, 4, 0, 0, tzinfo=UTC)
     category = db.get(Category, entries[1].category_id)
     subcategory = db.get(Subcategory, entries[1].subcategory_id)
-    assert (category.name, subcategory.name) == ("Scripts & scores", "Banda sonora - Jaleo")
+    assert (category.name, subcategory.name) == ("Guion y música", "Banda sonora - Tema 1")
     assert entries[0].subcategory_id is None  # "Reuniones": label sin sublabel
 
 
@@ -139,13 +139,13 @@ def test_solapes_se_mueven_detras_y_las_de_mas_de_24h_se_parten(make_client, db:
     ana = make_client("ana")
     wid = create_workspace(ana)["id"]
     rows = [
-        entry("Irene", "02/12/2024", "10:00:00", "12:00:00", "02:00:00"),
+        entry("Marta", "02/12/2024", "10:00:00", "12:00:00", "02:00:00"),
         # Se solapa con la anterior: irá de 12:00 a 13:00 (misma duración).
-        entry("Irene", "02/12/2024", "11:00:00", "12:00:00", "01:00:00", description=["Otra"]),
+        entry("Marta", "02/12/2024", "11:00:00", "12:00:00", "01:00:00", description=["Otra"]),
         # 30 horas: dos registros (24 h + 6 h) seguidos.
-        entry("Irene", "05/12/2024", "08:00:00", "14:00:00", "30:00:00", plus_days=1),
+        entry("Marta", "05/12/2024", "08:00:00", "14:00:00", "30:00:00", plus_days=1),
         # 0 segundos: no se guarda.
-        entry("Irene", "07/12/2024", "08:00:00", "08:00:00", "00:00:00"),
+        entry("Marta", "07/12/2024", "08:00:00", "08:00:00", "00:00:00"),
     ]
     pdf = build_clockify_pdf(rows, total="33:00:00")
 
@@ -169,7 +169,7 @@ def test_asignar_una_persona_a_un_miembro(make_client, db: Session):
 
     result = do_import(ana, wid, pdf, people=[{"name": "Bea Ruiz", "user_id": user_id(bea)}]).json()
 
-    assert result["ghosts_created"] == ["Irene Félix"]
+    assert result["ghosts_created"] == ["Marta Núñez"]
     [mine] = db.exec(select(TimeEntry).where(TimeEntry.user_id == user_id(bea))).all()
     assert mine.title == "Composición"
 
@@ -234,38 +234,38 @@ def claim_link(client: TestClient, wid: str, uid: str):
 
 
 def test_reclamar_un_fantasma_pasa_sus_horas_y_su_acceso(make_client, db: Session):
-    ana, irene = make_client("ana"), make_client("irene")
+    ana, marta = make_client("ana"), make_client("marta")
     wid, members = import_ghosts(ana)
-    ghost_id = members["Irene Félix"]["user_id"]
+    ghost_id = members["Marta Núñez"]["user_id"]
     link = claim_link(ana, wid, ghost_id)
     assert link.status_code == 201, link.text
     token = link.json()["token"]
 
     shown = make_client().get(f"/api/invitations/{token}").json()
-    accepted = irene.post(f"/api/invitations/{token}/accept")
+    accepted = marta.post(f"/api/invitations/{token}/accept")
 
-    assert shown["claim_user_name"] == "Irene Félix"
+    assert shown["claim_user_name"] == "Marta Núñez"
     assert accepted.status_code == 200, accepted.text
-    entries = db.exec(select(TimeEntry).where(TimeEntry.user_id == user_id(irene))).all()
+    entries = db.exec(select(TimeEntry).where(TimeEntry.user_id == user_id(marta))).all()
     assert len(entries) == 2
     after = members_by_name(ana, wid)
-    assert "Irene Félix" not in after
-    assert after["Irene"]["all_projects"] is False
-    assert after["Irene"]["project_ids"] == members["Irene Félix"]["project_ids"]
+    assert "Marta Núñez" not in after
+    assert after["Marta"]["all_projects"] is False
+    assert after["Marta"]["project_ids"] == members["Marta Núñez"]["project_ids"]
     listed = ana.get(f"/api/workspaces/{wid}/invitations").json()
-    assert listed[0]["claim_user_name"] == "Irene Félix"
+    assert listed[0]["claim_user_name"] == "Marta Núñez"
     # Un solo uso: el link ya no vale.
     assert make_client("otra").post(f"/api/invitations/{token}/accept").status_code == 410
 
 
 def test_reclamar_con_solapes_no_mueve_nada(make_client, db: Session):
-    ana, irene = make_client("ana"), make_client("irene")
+    ana, marta = make_client("ana"), make_client("marta")
     wid, members = import_ghosts(ana)
-    join(ana, irene, wid)
-    project_id = members["Irene Félix"]["project_ids"][0]
+    join(ana, marta, wid)
+    project_id = members["Marta Núñez"]["project_ids"][0]
     category_id = db.exec(select(Category.id).where(Category.name == "Reuniones")).one()
-    # Irene ya tiene una tarea a la misma hora que una del fantasma (10:00 Madrid = 09:00 UTC).
-    own = irene.post(
+    # Marta ya tiene una tarea a la misma hora que una del fantasma (10:00 Madrid = 09:00 UTC).
+    own = marta.post(
         f"/api/workspaces/{wid}/entries",
         json={
             "project_id": str(project_id),
@@ -276,12 +276,12 @@ def test_reclamar_con_solapes_no_mueve_nada(make_client, db: Session):
         },
     )
     assert own.status_code == 201, own.text
-    token = claim_link(ana, wid, members["Irene Félix"]["user_id"]).json()["token"]
+    token = claim_link(ana, wid, members["Marta Núñez"]["user_id"]).json()["token"]
 
-    response = irene.post(f"/api/invitations/{token}/accept")
+    response = marta.post(f"/api/invitations/{token}/accept")
 
     assert response.status_code == 409
-    ghost = db.get(User, members["Irene Félix"]["user_id"])
+    ghost = db.get(User, members["Marta Núñez"]["user_id"])
     assert len(db.exec(select(TimeEntry).where(TimeEntry.user_id == ghost.id)).all()) == 2
 
 

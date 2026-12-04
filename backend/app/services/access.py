@@ -1,4 +1,4 @@
-"""Acceso a proyectos dentro de un espacio.
+"""Acceso a proyectos (y a labels) dentro de un espacio.
 
 Un miembro ve todos los proyectos del espacio (`membership.all_projects`, lo normal y siempre en
 el dueño) o solo los que tiene en `project_members` (entró con una invitación a un proyecto).
@@ -7,9 +7,17 @@ el dueño) o solo los que tiene en `project_members` (entró con una invitación
 import uuid
 
 from fastapi import HTTPException, status
-from sqlmodel import Session, select
+from sqlmodel import Session, delete, select
 
-from app.models import Membership, Project, ProjectMember, Workspace
+from app.models import (
+    Category,
+    CategoryMember,
+    Membership,
+    Project,
+    ProjectMember,
+    TimeEntry,
+    Workspace,
+)
 from app.models.common import utc_now
 
 
@@ -84,3 +92,113 @@ def revoke_projects(
         if keep is None or row.project_id not in keep:
             row.removed_at = utc_now()
             session.add(row)
+
+
+# --- Labels asignadas a personas ---
+
+
+def category_user_ids(session: Session, workspace_id: uuid.UUID) -> dict:
+    """Personas asignadas a cada label del espacio (una consulta para todas). Una label que no
+    aparece no tiene a nadie asignado: es para todos."""
+    rows = session.exec(
+        select(CategoryMember.category_id, CategoryMember.user_id)
+        .join(Category, Category.id == CategoryMember.category_id)
+        .where(Category.workspace_id == workspace_id)
+    ).all()
+    assigned: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for category_id, user_id in rows:
+        assigned.setdefault(category_id, []).append(user_id)
+    return assigned
+
+
+def can_use_category(
+    session: Session, workspace: Workspace, user_id: uuid.UUID, category_id: uuid.UUID
+) -> bool:
+    """El dueño usa todas; los demás, las que no tienen a nadie asignado o las que tienen a él."""
+    if workspace.owner_id == user_id:
+        return True
+    assigned = set(
+        session.exec(
+            select(CategoryMember.user_id).where(CategoryMember.category_id == category_id)
+        ).all()
+    )
+    return not assigned or user_id in assigned
+
+
+def revoke_categories(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Quita a la persona de todas las labels del espacio (al salir o ser expulsada). Hace falta
+    commit después."""
+    session.exec(
+        delete(CategoryMember).where(
+            CategoryMember.user_id == user_id,
+            CategoryMember.category_id.in_(
+                select(Category.id).where(Category.workspace_id == workspace_id)
+            ),
+        )
+    )
+
+
+def transfer_categories(
+    session: Session, workspace_id: uuid.UUID, from_user_id: uuid.UUID, to_user_id: uuid.UUID
+) -> None:
+    """Pasa las labels asignadas de una persona a otra (al reclamar un fantasma). Hace falta
+    commit después."""
+    assigned = category_user_ids(session, workspace_id)
+    for category_id, user_ids in assigned.items():
+        if from_user_id in user_ids and to_user_id not in user_ids:
+            session.add(CategoryMember(category_id=category_id, user_id=to_user_id))
+    revoke_categories(session, workspace_id, from_user_id)
+
+
+def replace_category_users(
+    session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID, user_ids: set
+) -> None:
+    """Sustituye las personas asignadas a una label (vacío = todo el mundo). 422 si alguna no es
+    miembro activo del espacio. Hace falta commit después."""
+    members = set(
+        session.exec(
+            select(Membership.user_id).where(
+                Membership.workspace_id == workspace_id,
+                Membership.user_id.in_(user_ids),
+                Membership.removed_at.is_(None),
+            )
+        ).all()
+    )
+    if user_ids - members:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Alguna persona no es miembro del espacio"
+        )
+    # Son solo permisos, no registros: se borran las filas y se escriben las nuevas.
+    session.exec(delete(CategoryMember).where(CategoryMember.category_id == category_id))
+    for user_id in user_ids:
+        session.add(CategoryMember(category_id=category_id, user_id=user_id))
+
+
+def assign_categories_from_history(session: Session, workspace: Workspace) -> int:
+    """Asigna a cada miembro activo (menos el dueño, que ya usa todas) las labels con las que ya
+    tiene horas en el espacio. Solo añade: no quita a nadie. Devuelve cuántas asignaciones son
+    nuevas. Hace falta commit después.
+
+    Ojo: una label que estaba abierta (sin nadie) pasa a ser solo de quienes la han usado.
+    """
+    used = session.exec(
+        select(TimeEntry.category_id, TimeEntry.user_id)
+        .join(
+            Membership,
+            (Membership.workspace_id == TimeEntry.workspace_id)
+            & (Membership.user_id == TimeEntry.user_id),
+        )
+        .where(
+            TimeEntry.workspace_id == workspace.id,
+            TimeEntry.user_id != workspace.owner_id,
+            Membership.removed_at.is_(None),
+        )
+        .distinct()
+    ).all()
+    assigned = category_user_ids(session, workspace.id)
+    added = 0
+    for category_id, user_id in used:
+        if user_id not in assigned.get(category_id, []):
+            session.add(CategoryMember(category_id=category_id, user_id=user_id))
+            added += 1
+    return added

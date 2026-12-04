@@ -36,6 +36,12 @@ export function PrivacyPage() {
           label, proyecto y horas de inicio y fin.
         </li>
         <li>Una cookie de sesión para que no tengas que entrar cada vez. No usamos cookies de publicidad ni de análisis.</li>
+        <li>
+          Horas importadas de Clockify: el dueño de un espacio o un administrador puede traer las
+          horas que el equipo registraba en Clockify. Guardamos tu nombre tal como aparecía allí y
+          esas tareas, aunque todavía no tengas cuenta (como un usuario sin acceso a la app). Si
+          te creas una cuenta, puedes quedártelas con el link que te pase el dueño del espacio.
+        </li>
       </ul>
 
       <h2 className="text-lg font-semibold">Para qué</h2>
@@ -70,6 +76,10 @@ export function PrivacyPage() {
         : se borran tu nombre, email y foto, y tus horas quedan en los informes de cada espacio a
         nombre de «Usuario eliminado», sin forma de relacionarlas contigo.
       </p>
+      <p>
+        Si tus horas se importaron de Clockify y no tienes cuenta, puedes pedirnos que borremos tu
+        nombre o que te las pasemos escribiendo a la dirección de contacto.
+      </p>
 
       <h2 className="text-lg font-semibold">Tus derechos</h2>
       <p>
@@ -77,7 +87,7 @@ export function PrivacyPage() {
         datos escribiendo a cdonairevillen@gmail.com, y reclamar ante la Agencia Española de Protección
         de Datos (aepd.es).
       </p>
-      <p className="text-muted-foreground">Última actualización: 10/10/2026.</p>
+      <p className="text-muted-foreground">Última actualización: 20/11/2026.</p>
     </main>
   )
 }

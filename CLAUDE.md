@@ -20,6 +20,7 @@ Especificación completa: ver el doc "Registro de horas — Especificación y pl
 ## Comandos
 
 ```bash
+make up | down | db-reset | install | dev           # atajos del Makefile (dev necesita GNU Make 4)
 docker compose up -d db                             # Postgres local
 cd backend && uv run fastapi dev app/main.py        # API en :8000
 cd backend && uv run python -m pytest               # tests backend (pytest.exe lo bloquea Windows)
@@ -30,13 +31,17 @@ cd frontend && npm run lint && npm run build        # comprobar front
 
 ## Modelo de datos
 
-`users`, `workspaces`, `memberships`, `project_members`, `invitations`, `password_reset_tokens`,
-`projects`, `categories`, `subcategories`, `time_entries`.
+`users`, `workspaces`, `memberships`, `project_members`, `category_members`, `invitations`,
+`password_reset_tokens`, `projects`, `categories`, `subcategories`, `time_entries`.
 - Todo cuelga de un espacio (`workspace_id`) y toda consulta filtra por él tras comprobar la
   pertenencia (`MemberAccess` / `OwnerAccess` en `api/deps.py`; 404 si no eres miembro).
 - Roles por espacio: el dueño es `workspaces.owner_id`; máx. 5 espacios propios sin archivar.
 - Acceso por proyecto: `memberships.all_projects` (todos) o filas en `project_members`; las reglas
   están en `services/access.py` y un proyecto sin acceso da 404.
+- Labels por persona: una label sin filas en `category_members` es de todos; con filas, solo
+  de esas personas (el dueño usa todas). Se comprueba al registrar (`validate_catalog`) y la app
+  filtra los desplegables (`myCategories` en `lib/catalog.ts`). En el admin, `/admin/labels`
+  (tabla de casillas y «Rellenar desde el historial»).
 - Login con email + contraseña (argon2) o con Google → JWT propio en cookie `httpOnly`.
 - Admins (`ADMIN_EMAILS` en `.env`): panel SQLAdmin en `/admin`.
 - `time_entries.end_at IS NULL` = cronómetro en marcha; índice único parcial: uno por usuario.

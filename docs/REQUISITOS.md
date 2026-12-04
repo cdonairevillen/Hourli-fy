@@ -26,56 +26,31 @@ Marca cada casilla al terminarla.
 
 ---
 
-## Antes de desplegar (fase 5)
+## Despliegue (fase 5): hecho, la app está en producción
 
-> **La guía completa, paso a paso, está en [DESPLIEGUE.md](DESPLIEGUE.md).** Esta sección es
-> solo el resumen de cuentas que hacen falta.
+La guía completa, y cómo actualizar, está en [DESPLIEGUE.md](DESPLIEGUE.md). Quedó así:
 
-### 1. Un dominio y acceso a su DNS
-Hace falta para la web (`horas.tudominio.com`) y para que los correos no lleguen a spam.
-- [ ] Decide el dominio o subdominio. Si es el de la empresa, averigua **quién gestiona su DNS**
-      y pídele acceso o que añada los registros que le pasemos.
-- Coste: ninguno si ya existe el dominio; si no, unos 10–15 €/año.
-
-### 2. Resend (envío de emails de recuperación)
-- [ ] Crea una cuenta en <https://resend.com> (plan gratuito: 3.000 emails/mes, 100/día).
-- [ ] *Domains → Add domain* con tu dominio. Resend te dará unos registros DNS (SPF y DKIM) que
-      hay que añadir en el DNS del punto 1. Hasta que estén verificados, solo puede enviar a tu
-      propio email (sirve para probar).
-- [ ] *API Keys → Create API key* con permiso **solo de envío** (*Sending access*).
-- [ ] Guárdala en `backend/.env` (y luego en Cloud Run):
-  ```
-  RESEND_API_KEY=re_...
-  EMAIL_FROM=Hourli-fy <no-responder@tudominio.com>
-  ```
-
-### 3. Google Cloud (para la API en Cloud Run)
-- [ ] En el mismo proyecto donde creaste el OAuth Client ID, activa la **facturación** con una
-      tarjeta (*Facturación*). Cloud Run tiene una capa gratuita amplia y para este uso
-      seguramente no cobre nada, pero exige la tarjeta.
-- [ ] Recomendado: crea un **presupuesto con alerta** (p. ej. 5 €) en *Facturación → Presupuestos*,
-      para que te avise si algo se dispara.
-
-### 4. Supabase (base de datos en producción)
-- [ ] Crea una cuenta en <https://supabase.com> (plan gratuito).
-- [ ] El proyecto lo creamos juntos (región UE y contraseña de la base de datos generada).
-- Saber: el plan gratuito **pausa el proyecto tras 7 días sin uso**. Con gente registrando horas
-  no pasará, pero en vacaciones podría.
-
-### 5. ~~Cloudflare~~ (ya no hace falta)
-- La web se sirve desde Cloud Run junto con la API: ver [DESPLIEGUE.md](DESPLIEGUE.md).
-
-### 6. Pantalla de consentimiento de Google
-- [ ] Al desplegar, añadiremos la URL de producción a los *orígenes autorizados* del OAuth
-      Client ID y **publicaremos la app** (pasar de "Prueba" a "En producción").
+- [x] **Google Cloud Run** sirve la web y la API en un solo servicio, con la facturación activada.
+- [x] **Supabase** (plan gratuito, región UE) como base de datos, con **copia diaria cifrada** por
+      GitHub Actions y restauración probada. Saber: el plan gratuito **pausa el proyecto tras 7
+      días sin uso** (en vacaciones podría pasar).
+- [x] **Emails de recuperación por Gmail** (SMTP con contraseña de aplicación): no hace falta
+      dominio. El admin también puede generar el link a mano desde `/admin`.
+- [x] **Sin dominio propio**: se usa la URL de Cloud Run. ~~Cloudflare~~ ya no hace falta.
+- [ ] **Presupuesto con alerta** (p. ej. 5 €) en *Facturación → Presupuestos*: aplazado por
+      decisión del autor (2026-11-20). Recomendable si el uso crece.
+- Para más adelante (opcional): un dominio (p. ej. el de la empresa, en Hostinger) permitiría usar
+  Resend y una URL más corta. Pasos en DESPLIEGUE.md, 7.2.
 
 ---
 
 ## Decisiones y textos pendientes
 
-- [ ] **Página de privacidad** (`frontend/src/pages/PrivacyPage.tsx`): rellenar
-      `[NOMBRE O RAZÓN SOCIAL DEL RESPONSABLE]`, `[EMAIL DE CONTACTO]` y `[FECHA]`. Las
-      `[REGIÓN]` las completamos al desplegar. (Ya menciona contraseñas, admins y Resend.)
+- [x] **Página de privacidad** (`frontend/src/pages/PrivacyPage.tsx`): responsable, contacto,
+      regiones y envío por Gmail rellenados. Conviene que la revise alguien con conocimientos
+      legales.
+- [x] **Privacidad e importador**: la página explica que se guardan el nombre y las horas
+      importadas de quien aún no tiene cuenta, cómo reclamarlas y cómo pedir que se borren.
 - [ ] **Cronómetro**: al arrancar uno con otro en marcha, ¿se para el anterior (como ahora) o se
       bloquea y avisa?
 - [ ] **Contraseñas**: he dejado como norma **mínimo 8 caracteres, sin más reglas** (es lo que
@@ -87,8 +62,10 @@ Hace falta para la web (`horas.tudominio.com`) y para que los correos no lleguen
 
 | Variable | Cuándo | Ejemplo |
 | --- | --- | --- |
-| `ADMIN_EMAILS` | Ya | `["tu-email@ejemplo.com"]` |
-| `RESEND_API_KEY` | Al desplegar (en local no hace falta) | `re_...` |
-| `EMAIL_FROM` | Al desplegar | `Hourli-fy <no-responder@tudominio.com>` |
+| `ADMIN_EMAILS` | Siempre | `["tu-email@ejemplo.com"]` |
+| `EMAIL_BACKEND` | Producción (en local, `console`) | `smtp` |
+| `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Producción, con `smtp` | `tu-cuenta@gmail.com`, contraseña de aplicación, `Hourli-fy <tu-cuenta@gmail.com>` |
+| `RESEND_API_KEY` | Solo si algún día se usa Resend (necesita dominio) | `re_...` |
 
-Todas estarán también en `backend/.env.example` (sin valores reales) cuando las añada al código.
+Todas están en `backend/.env.example` (sin valores reales). En producción van en las variables y
+secretos de Cloud Run, no en el repo.

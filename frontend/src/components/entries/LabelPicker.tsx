@@ -2,7 +2,8 @@ import { NativeSelect } from '@/components/NativeSelect'
 import type { Category } from '@/lib/types'
 
 // Desplegables de label y sublabel. La sublabel es opcional y solo ofrece las de la label elegida.
-// `current` da nombre a una label/sublabel ya archivada que aún lleva un registro antiguo.
+// `current` da nombre a una label/sublabel que aún lleva un registro antiguo pero ya no se puede
+// elegir (archivada o asignada a otras personas).
 export function LabelPicker({
   categories,
   categoryId,
@@ -40,7 +41,7 @@ export function LabelPicker({
           </option>
         ))}
         {categoryId && !category && (
-          <option value={categoryId}>{current?.category ?? 'Label'} (archivada)</option>
+          <option value={categoryId}>{current?.category ?? 'Label'} (no disponible)</option>
         )}
       </NativeSelect>
       <NativeSelect
@@ -56,7 +57,7 @@ export function LabelPicker({
           </option>
         ))}
         {archivedSubcategory && (
-          <option value={subcategoryId}>{current?.subcategory ?? 'Sublabel'} (archivada)</option>
+          <option value={subcategoryId}>{current?.subcategory ?? 'Sublabel'} (no disponible)</option>
         )}
       </NativeSelect>
     </div>

@@ -20,7 +20,11 @@ from sqlmodel import Session, select
 from app.core.security import hash_invitation_token, new_invitation_token
 from app.models import Invitation, Membership, Project, ProjectMember, TimeEntry, User, Workspace
 from app.models.common import utc_now
-from app.services.access import grant_project, revoke_projects
+from app.services.access import (
+    grant_project,
+    revoke_projects,
+    transfer_categories,
+)
 from app.services.workspaces import INVITATION_DAYS
 
 
@@ -133,6 +137,7 @@ def claim_ghost(session: Session, ghost: User, user: User) -> None:
         ghost_membership.removed_at = now
         session.add(ghost_membership)
         revoke_projects(session, workspace_id, ghost.id)
+        transfer_categories(session, workspace_id, ghost.id, user.id)
 
     ghost.deleted_at = now
     session.add(ghost)

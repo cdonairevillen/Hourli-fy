@@ -9,9 +9,9 @@ y sin guardar nada entre ellos: el PDF se vuelve a mandar al confirmar.
 
 Cómo se traduce Clockify a este modelo:
 - Todo va a UN proyecto de la app (el que se elija): en Clockify los "proyectos" eran partes del
-  juego ("Walking sim", "Reuniones"...), que aquí son labels.
-- "Scripts & scores - Banda sonora - Jaleo" → label "Scripts & scores", sublabel
-  "Banda sonora - Jaleo" (primer trozo = label; el resto = sublabel).
+  juego ("Exploración", "Reuniones"...), que aquí son labels.
+- "Guion y música - Banda sonora - Tema 1" → label "Guion y música", sublabel
+  "Banda sonora - Tema 1" (primer trozo = label; el resto = sublabel).
 - Las horas del PDF son de España: se pasan a UTC. El fin se calcula como inicio + duración (la
   duración es lo que suma el total; así también sale bien el día del cambio de hora).
 """
@@ -91,7 +91,7 @@ def normalize_name(name: str) -> str:
 
 
 def default_label(project_line: str) -> tuple[str, str | None]:
-    """ "Scripts & scores - Banda sonora - Jaleo" → ("Scripts & scores", "Banda sonora - Jaleo")."""
+    """ "Guion y música - Banda sonora - Tema 1" → ("Guion y música", "Banda sonora - Tema 1")."""
     parts = split_project_line(project_line)
     if not parts:
         return NO_LABEL, None
@@ -136,7 +136,7 @@ def active_members(session: Session, workspace_id: uuid.UUID) -> list[tuple[Memb
 
 def suggest_member(name: str, members: list[User]) -> User | None:
     """Miembro con el mismo nombre (sin tildes ni mayúsculas) o cuyo email empieza por ese
-    nombre (Clockify enseña "cdonaire96" a quien no puso nombre). Si hay dudas, ninguno."""
+    nombre (Clockify enseña "pepe99" a quien no puso nombre). Si hay dudas, ninguno."""
     wanted = normalize_name(name)
     same_name = [user for user in members if normalize_name(user.name) == wanted]
     if len(same_name) == 1:

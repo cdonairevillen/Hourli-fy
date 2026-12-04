@@ -3,6 +3,51 @@
 Qué se añade o cambia en cada paso, y por qué. Lo más reciente arriba.
 Formato: `## AAAA-MM-DD · rama · resumen`, con una sección por commit.
 
+## 2026-12-04 · main · Labels asignadas a personas
+
+Para que quien trabaja en 2D no vea las labels de 3D (y al revés).
+
+- **Regla**: una label sin nadie asignado la ve todo el mundo (así las que ya existían siguen
+  igual); con personas asignadas, solo ellas. El dueño usa siempre todas. Las sublabels van con su
+  label.
+- **BD**: tabla `category_members` (label, persona), migración `dc2183815f6c`. Son permisos, no
+  registros: al cambiar la lista se borran y se reescriben.
+- **API**: `GET /categories` devuelve `user_ids` en cada label (vacía = todos). Se siguen
+  devolviendo todas: hacen falta para poner nombre a registros antiguos. `PUT
+  /categories/{id}/members` (solo el dueño) sustituye la lista; 422 si alguien no es miembro.
+- **Al registrar** (manual, cronómetro o editar): elegir una label no asignada da 422. Como con
+  las archivadas, solo al elegirla: un registro antiguo se puede seguir editando.
+- **Expulsar o eliminar una cuenta** quita a esa persona de las labels; **reclamar un fantasma**
+  le pasa sus labels; **borrar un espacio** borra también sus asignaciones.
+- **Front**: botón «Personas» en cada label del Catálogo (lista de miembros con casillas). En la
+  hoja de tareas los desplegables muestran solo `myCategories`; una label antigua que ya no se
+  puede elegir sale como «(no disponible)» en vez de «(archivada)».
+- **Admin** (`/admin/labels`, plantilla `admin_labels.html`): se elige un espacio y sale una tabla
+  labels × miembros con casillas que se guarda de una vez. Botón «Rellenar desde el historial»:
+  asigna a cada persona las labels con las que ya tiene horas (solo añade; el dueño no cuenta).
+  Es un botón y no una migración para decidir cuándo y en qué espacio, y revisar el resultado.
+  La lógica está en `services/access.py` (`replace_category_users`,
+  `assign_categories_from_history`), compartida con la ruta del dueño.
+- 17 tests nuevos en `tests/test_category_access.py` (224 en total).
+
+## 2026-11-20 · main · Makefile y documentación al día
+
+- **Desplegado**: el importador de Clockify ya está en producción.
+- `Makefile` en la raíz con `up`, `down`, `db-reset` (borra la BD local), `install` y `dev` (BD,
+  API y web a la vez; `dev-api` y `dev-web` por separado). `make dev` necesita GNU Make 4: el 3.81
+  de GnuWin32 no sabe lanzar el `make` interno si su ruta tiene espacios.
+- `README.md`: estado de las fases (5 y 9 hechas, la app en producción), sección «Importar desde
+  Clockify», fantasmas y links para reclamar (vocabulario, permisos, modelo de datos, admin),
+  emails por Gmail en vez de Resend, módulos que faltaban (`frontend.py`, `imports.py`,
+  `clockify_*`, `ghosts.py`, `ThemeToggle`, `floatingWindow`, `ImportCard`), 207 tests y `make`.
+- `docs/REQUISITOS.md`: despliegue marcado como hecho (Cloud Run, Supabase, copias, Gmail, sin
+  dominio), privacidad rellenada, variables de email al día y presupuesto con alerta aplazado.
+- **Privacidad** (`PrivacyPage.tsx`): explica que se guardan el nombre y las horas importadas de
+  Clockify de quien aún no tiene cuenta, cómo reclamarlas y cómo pedir que se borren.
+- **Datos reales fuera del repo** (es público): los tests y comentarios del importador usaban
+  nombres de personas y textos de tareas de los PDF reales; ahora son inventados.
+- `CLAUDE.md`: comandos de `make`.
+
 ## 2026-11-20 · main · Importador de PDFs de Clockify y usuarios fantasma
 
 Para meter de golpe las horas de 2024-2026 que estaban en Clockify (solo quedan los PDF
@@ -14,8 +59,8 @@ Para meter de golpe las horas de 2024-2026 que estaban en Clockify (solo quedan 
   (acaba al día siguiente), `(Sin Descripción)` y entradas que cruzan de página incluidas.
 - **Comprobación**: la suma de las entradas tiene que cuadrar al segundo con el `Total:` del PDF;
   si no, no se importa nada. Con los 3 PDFs reales cuadra (90, 1588 y 1583 entradas).
-- **Traducción al modelo**: todo va a un proyecto (se elige o se crea). «Scripts & scores - Banda
-  sonora - Jaleo» → label «Scripts & scores», sublabel «Banda sonora - Jaleo»; se pueden cambiar
+- **Traducción al modelo**: todo va a un proyecto (se elige o se crea). «Guion y música - Banda
+  sonora - Tema 1» → label «Guion y música», sublabel «Banda sonora - Tema 1»; se pueden cambiar
   en la vista previa. Horas de España → UTC; el fin es inicio + duración (así cuadra también el día
   del cambio de hora).
 - **Lo que la BD no admite y Clockify sí**: solapes de una misma persona (se mueve detrás, con la

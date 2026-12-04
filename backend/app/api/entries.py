@@ -152,6 +152,7 @@ def create_entry(body: TimeEntryCreate, session: SessionDep, access: MemberAcces
         body.subcategory_id,
         changed=CATALOG_FIELDS,
         allowed_project_ids=accessible_project_ids(session, access.workspace, access.membership),
+        user_id=access.user.id,
     )
     validate_times(body.start_at, body.end_at)
     entry = TimeEntry(
@@ -203,6 +204,7 @@ def update_entry(
             entry.subcategory_id,
             changed=changed,
             allowed_project_ids=allowed,
+            user_id=entry.user_id,
         )
     validate_times(entry.start_at, entry.end_at)
     save_entry(session, entry)
@@ -237,6 +239,7 @@ def start_timer(body: TimerStart, session: SessionDep, access: MemberAccess) -> 
         body.subcategory_id,
         changed=CATALOG_FIELDS,
         allowed_project_ids=accessible_project_ids(session, access.workspace, access.membership),
+        user_id=access.user.id,
     )
     running = find_running(session, access.user.id)
     if running is not None:

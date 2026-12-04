@@ -10,17 +10,29 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, delete, select
 
 from app.api.deps import MemberAccess, OwnerAccess, SessionDep, WorkspaceAccess
-from app.models import Category, Invitation, Project, ProjectMember, Subcategory, TimeEntry
+from app.models import (
+    Category,
+    Invitation,
+    Project,
+    ProjectMember,
+    Subcategory,
+    TimeEntry,
+)
 from app.schemas import (
     CatalogItemCreate,
     CatalogItemUpdate,
+    CategoryMembersUpdate,
     CategoryRead,
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
     SubcategoryRead,
 )
-from app.services.access import accessible_project_ids
+from app.services.access import (
+    accessible_project_ids,
+    category_user_ids,
+    replace_category_users,
+)
 
 router = APIRouter(prefix="/workspaces/{wid}", tags=["catalog"])
 
@@ -81,12 +93,15 @@ def subcategory_read(subcategory: Subcategory) -> SubcategoryRead:
     )
 
 
-def category_read(category: Category, subcategories: list[Subcategory]) -> CategoryRead:
+def category_read(
+    category: Category, subcategories: list[Subcategory], user_ids: list[uuid.UUID] | None = None
+) -> CategoryRead:
     return CategoryRead(
         id=category.id,
         name=category.name,
         archived=category.archived,
         subcategories=[subcategory_read(subcategory) for subcategory in subcategories],
+        user_ids=user_ids or [],
     )
 
 
@@ -164,7 +179,13 @@ def delete_project(project_id: uuid.UUID, session: SessionDep, access: OwnerAcce
 def list_categories(
     session: SessionDep, access: MemberAccess, include_archived: bool = False
 ) -> list[CategoryRead]:
-    """Labels del espacio, cada una con sus sublabels. Por defecto solo las activas."""
+    """Labels del espacio, cada una con sus sublabels y sus personas asignadas. Por defecto
+    solo las activas.
+
+    Se devuelven todas, también las asignadas a otros: hacen falta para poner nombre a registros
+    antiguos. Es la app la que deja en los desplegables solo las de cada uno, y al registrar se
+    comprueba en validate_catalog.
+    """
     category_query = select(Category).where(Category.workspace_id == access.workspace.id)
     subcategory_query = (
         select(Subcategory)
@@ -181,7 +202,11 @@ def list_categories(
     by_category: dict[uuid.UUID, list[Subcategory]] = {}
     for subcategory in subcategories:
         by_category.setdefault(subcategory.category_id, []).append(subcategory)
-    return [category_read(category, by_category.get(category.id, [])) for category in categories]
+    assigned = category_user_ids(session, access.workspace.id)
+    return [
+        category_read(category, by_category.get(category.id, []), assigned.get(category.id))
+        for category in categories
+    ]
 
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED)
@@ -210,7 +235,26 @@ def update_category(
         .where(Subcategory.category_id == category.id)
         .order_by(Subcategory.created_at)
     ).all()
-    return category_read(category, list(subcategories))
+    user_ids = category_user_ids(session, access.workspace.id).get(category.id)
+    return category_read(category, list(subcategories), user_ids)
+
+
+@router.put("/categories/{category_id}/members")
+def update_category_members(
+    category_id: uuid.UUID, body: CategoryMembersUpdate, session: SessionDep, access: OwnerAccess
+) -> CategoryRead:
+    """El dueño decide quién usa la label: sustituye la lista entera. Vacía = todo el mundo."""
+    ensure_writable(access)
+    category = get_category(session, access, category_id)
+    wanted = set(body.user_ids)
+    replace_category_users(session, access.workspace.id, category.id, wanted)
+    session.commit()
+    subcategories = session.exec(
+        select(Subcategory)
+        .where(Subcategory.category_id == category.id)
+        .order_by(Subcategory.created_at)
+    ).all()
+    return category_read(category, list(subcategories), sorted(wanted))
 
 
 @router.post("/categories/{category_id}/subcategories", status_code=status.HTTP_201_CREATED)

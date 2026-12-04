@@ -159,20 +159,20 @@ def admin_import(client: TestClient, wid: str) -> str:
     pdf = build_clockify_pdf(BASIC, total=BASIC_TOTAL)
     page = client.post(
         "/admin/import",
-        data={"step": "preview", "workspace_id": wid, "project_name": "Proyecto Lorca"},
+        data={"step": "preview", "workspace_id": wid, "project_name": "Proyecto Pepe"},
         files={"file": ("informe.pdf", pdf, "application/pdf")},
     )
     assert page.status_code == 200, page.text
-    assert "Irene Félix" in page.text and "Bea Ruiz" in page.text
+    assert "Marta Núñez" in page.text and "Bea Ruiz" in page.text
     encoded = re.search(r'name="pdf" value="([^"]+)"', page.text)[1]
     result = client.post(
         "/admin/import",
         data={
             "step": "confirm",
             "workspace_id": wid,
-            "project_name": "Proyecto Lorca",
+            "project_name": "Proyecto Pepe",
             "pdf": encoded,
-            "person_name": ["Bea Ruiz", "Irene Félix"],
+            "person_name": ["Bea Ruiz", "Marta Núñez"],
             "person_user": ["", ""],
         },
     )
@@ -190,7 +190,7 @@ def test_admin_importa_un_pdf_en_cualquier_espacio(make_client, admin_email):
     assert form.status_code == 200
     assert "Estudio de Bea" in form.text
     assert "3 registros nuevos" in result
-    assert members_by_name(bea, wid)["Irene Félix"]["is_ghost"] is True
+    assert members_by_name(bea, wid)["Marta Núñez"]["is_ghost"] is True
 
 
 def test_admin_importador_con_pdf_que_no_cuadra(make_client, admin_email):
@@ -200,7 +200,7 @@ def test_admin_importador_con_pdf_que_no_cuadra(make_client, admin_email):
 
     page = ana.post(
         "/admin/import",
-        data={"step": "preview", "workspace_id": wid, "project_name": "Proyecto Lorca"},
+        data={"step": "preview", "workspace_id": wid, "project_name": "Proyecto Pepe"},
         files={"file": ("informe.pdf", pdf, "application/pdf")},
     )
 
@@ -215,18 +215,18 @@ def test_usuario_normal_no_entra_al_importador(make_client, admin_email):
 
 
 def test_admin_genera_link_para_reclamar_un_fantasma(make_client, admin_email):
-    ana, irene = make_client("ana"), make_client("irene")
+    ana, marta = make_client("ana"), make_client("marta")
     wid = create_workspace(ana)["id"]
     admin_import(ana, wid)
-    ghost_id = members_by_name(ana, wid)["Irene Félix"]["user_id"]
+    ghost_id = members_by_name(ana, wid)["Marta Núñez"]["user_id"]
 
     page = get(ana, f"/admin/user/action/claim-link?pks={ghost_id}")
     token = re.search(r"/invite/([\w-]+)", page.text)[1]
-    accepted = irene.post(f"/api/invitations/{token}/accept")
+    accepted = marta.post(f"/api/invitations/{token}/accept")
 
     assert page.status_code == 200
     assert accepted.status_code == 200
-    assert "Irene" in members_by_name(ana, wid)
+    assert "Marta" in members_by_name(ana, wid)
 
 
 def test_fantasmas_sin_link_de_recuperacion_y_reclamar_solo_fantasmas(make_client, admin_email):

@@ -8,6 +8,7 @@ from app.api.deps import CurrentUser, MemberAccess, OwnerAccess, SessionDep
 from app.core.security import hash_invitation_token, new_invitation_token
 from app.models import (
     Category,
+    CategoryMember,
     Invitation,
     Membership,
     Project,
@@ -28,7 +29,7 @@ from app.schemas import (
     WorkspaceRead,
     WorkspaceUpdate,
 )
-from app.services.access import grant_project, revoke_projects
+from app.services.access import grant_project, revoke_categories, revoke_projects
 from app.services.ghosts import create_claim_invitation
 from app.services.workspaces import (
     INVITATION_DAYS,
@@ -214,6 +215,7 @@ def remove_member(uid: uuid.UUID, session: SessionDep, access: MemberAccess) -> 
     session.add(membership)
     # Si vuelve con otro link, solo recupera lo que diga ese link.
     revoke_projects(session, access.workspace.id, membership.user_id)
+    revoke_categories(session, access.workspace.id, membership.user_id)
     session.commit()
 
 
@@ -327,6 +329,7 @@ def delete_workspace(session: SessionDep, access: OwnerAccess) -> None:
     # En orden: primero lo que apunta a otras tablas (claves foráneas), al final el espacio.
     session.exec(delete(Invitation).where(Invitation.workspace_id == workspace.id))
     session.exec(delete(ProjectMember).where(ProjectMember.project_id.in_(project_ids)))
+    session.exec(delete(CategoryMember).where(CategoryMember.category_id.in_(category_ids)))
     session.exec(delete(Subcategory).where(Subcategory.category_id.in_(category_ids)))
     session.exec(delete(Category).where(Category.workspace_id == workspace.id))
     session.exec(delete(Project).where(Project.workspace_id == workspace.id))

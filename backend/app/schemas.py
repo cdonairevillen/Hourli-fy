@@ -193,6 +193,14 @@ class CategoryRead(BaseModel):
     name: str
     archived: bool
     subcategories: list[SubcategoryRead]
+    # Personas asignadas a la label. Vacía = la ve todo el mundo.
+    user_ids: list[uuid.UUID] = []
+
+
+class CategoryMembersUpdate(BaseModel):
+    """Quién puede usar una label: la lista entera (vacía = todo el mundo)."""
+
+    user_ids: list[uuid.UUID]
 
 
 # --- Registros de tiempo (tareas) ---
