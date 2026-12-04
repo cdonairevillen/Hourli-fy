@@ -39,6 +39,7 @@ from app.schemas import (
     ImportResult,
 )
 from app.services.access import grant_project, has_all_projects
+from app.services.catalog import next_label_color
 from app.services.clockify_pdf import (
     ClockifyPdfError,
     ParsedEntry,
@@ -331,7 +332,11 @@ def resolve_labels(
         label, sublabel = chosen.get(line) or default_label(line)
         category = find_category(session, workspace.id, label)
         if category is None:
-            category = Category(workspace_id=workspace.id, name=label)
+            category = Category(
+                workspace_id=workspace.id,
+                name=label,
+                color=next_label_color(session, workspace.id),
+            )
             session.add(category)
             session.flush()
             counters.labels += 1

@@ -236,10 +236,15 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
                   </label>
                 </CardHeader>
                 <CardContent
-                  className={`grid items-start gap-6 transition-opacity md:grid-cols-[1fr_220px] ${breakdown.isFetching ? 'opacity-60' : ''}`}
+                  className={`grid items-start gap-6 transition-opacity md:grid-cols-[1fr_236px] ${breakdown.isFetching ? 'opacity-60' : ''}`}
                 >
-                  <GroupedTable groups={breakdown.data.groups} total={total} colorOf={chart.colorOf} />
-                  <DonutChart series={chart.series} total={total} />
+                  <GroupedTable
+                    groups={breakdown.data.groups}
+                    total={total}
+                    colorOf={chart.colorOf}
+                    childColorOf={chart.childColorOf}
+                  />
+                  <DonutChart series={chart.series} outer={chart.outer} total={total} />
                 </CardContent>
               </Card>
             </>

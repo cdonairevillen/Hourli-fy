@@ -36,6 +36,8 @@ class Category(SQLModel, table=True):
     name: str
     archived: bool = False
     created_at: datetime = Field(default_factory=utc_now, sa_type=TZDateTime)
+    # Color en hex (#RRGGBB) de la label en las gráficas; sus sublabels usan tonos de este.
+    color: str = "#2a78d6"
 
 
 class Subcategory(SQLModel, table=True):

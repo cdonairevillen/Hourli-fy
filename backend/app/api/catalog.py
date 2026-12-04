@@ -21,8 +21,10 @@ from app.models import (
 from app.schemas import (
     CatalogItemCreate,
     CatalogItemUpdate,
+    CategoryCreate,
     CategoryMembersUpdate,
     CategoryRead,
+    CategoryUpdate,
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
@@ -33,6 +35,7 @@ from app.services.access import (
     category_user_ids,
     replace_category_users,
 )
+from app.services.catalog import next_label_color
 
 router = APIRouter(prefix="/workspaces/{wid}", tags=["catalog"])
 
@@ -99,6 +102,7 @@ def category_read(
     return CategoryRead(
         id=category.id,
         name=category.name,
+        color=category.color,
         archived=category.archived,
         subcategories=[subcategory_read(subcategory) for subcategory in subcategories],
         user_ids=user_ids or [],
@@ -210,21 +214,20 @@ def list_categories(
 
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED)
-def create_category(
-    body: CatalogItemCreate, session: SessionDep, access: OwnerAccess
-) -> CategoryRead:
+def create_category(body: CategoryCreate, session: SessionDep, access: OwnerAccess) -> CategoryRead:
     ensure_writable(access)
-    category = Category(workspace_id=access.workspace.id, name=body.name)
+    color = body.color or next_label_color(session, access.workspace.id)
+    category = Category(workspace_id=access.workspace.id, name=body.name, color=color)
     save_or_conflict(session, category, DUPLICATE_CATEGORY)
     return category_read(category, [])
 
 
 @router.patch("/categories/{category_id}")
 def update_category(
-    category_id: uuid.UUID, body: CatalogItemUpdate, session: SessionDep, access: OwnerAccess
+    category_id: uuid.UUID, body: CategoryUpdate, session: SessionDep, access: OwnerAccess
 ) -> CategoryRead:
-    """Renombrar o archivar/desarchivar. Archivarla no toca sus sublabels: al no salir la
-    label en los desplegables, sus sublabels tampoco."""
+    """Renombrar, cambiar color o archivar/desarchivar. Archivarla no toca sus sublabels: al no
+    salir la label en los desplegables, sus sublabels tampoco."""
     ensure_writable(access)
     category = get_category(session, access, category_id)
     for field, value in body.model_dump(exclude_none=True).items():

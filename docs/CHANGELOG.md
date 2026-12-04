@@ -3,6 +3,27 @@
 Qué se añade o cambia en cada paso, y por qué. Lo más reciente arriba.
 Formato: `## AAAA-MM-DD · rama · resumen`, con una sección por commit.
 
+## 2026-12-05 · main · Color en las labels y donut de doble anillo
+
+Para ver en el donut qué parte se ha ido a cada label, igual que ya pasaba con los proyectos.
+
+- **BD**: `categories.color` (migración `7ac276b23e8e`). Las labels que ya había reciben los 8
+  colores de la paleta por orden de creación dentro de su espacio (con más de 8, se repiten).
+- **API**: crear y editar una label admite `color` (#RRGGBB, como los proyectos; 422 si no lo
+  es). Sin color, la nueva toma el siguiente de la paleta (`services/catalog.py`, también en el
+  importador de Clockify), para que dos labels seguidas no salgan iguales. El desglose devuelve el
+  color de la label al agrupar por label y, por sublabel, el de su label.
+- **Catálogo**: cada label tiene la misma fila de 8 colores que los proyectos. El selector y la
+  paleta se comparten (`ColorPicker.tsx`, `lib/palette.ts`).
+- **Gráficas**: cada una usa el color de lo que agrupa (proyecto, label, sublabel; las personas,
+  la paleta por nombre). Si varios grupos visibles comparten color (las sublabels de una label),
+  los siguientes salen en tonos más claros (`color-mix` con el fondo).
+- **Donut de doble anillo** con segundo nivel: dentro el primer nivel, fuera el segundo, cada
+  trozo dentro del hueco de su grupo. Al señalar uno, el centro dice «Proyecto › Label · horas · %»
+  y se atenúa lo que no es de su grupo. Las filas del segundo nivel de la tabla llevan su color.
+- Labels sumadas: test con persona + label + sublabel de otra label (se suman, no se cruzan).
+- 5 tests nuevos (241 en total). Revisado en el navegador, en claro y oscuro.
+
 ## 2026-12-05 · main · Filtros del panel con casillas: combinar personas, proyectos y labels
 
 Para ver el panel de muchas maneras: p. ej. cuánto se ha dedicado a «arte» (Animación 2D + 3D

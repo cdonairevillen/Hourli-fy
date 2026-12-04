@@ -121,14 +121,15 @@ def report_summary(session: SessionDep, access: OwnerAccess, filters: Filters) -
 DIMENSIONS = {
     "project": (cast(Project.id, String), Project.name, Project.color),
     "user": (cast(User.id, String), User.name, None),
-    "category": (cast(Category.id, String), Category.name, None),
+    "category": (cast(Category.id, String), Category.name, Category.color),
     "subcategory": (
         func.coalesce(
             cast(TimeEntry.subcategory_id, String),
             func.concat(cast(TimeEntry.category_id, String), ":"),
         ),
         func.concat(Category.name, " › ", func.coalesce(Subcategory.name, "sin sublabel")),
-        None,
+        # El de su label: el front lo aclara en tonos para cada sublabel.
+        Category.color,
     ),
 }
 

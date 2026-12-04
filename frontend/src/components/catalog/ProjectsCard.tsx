@@ -6,16 +6,13 @@ import {
   EditableName,
   ShowArchivedToggle,
 } from '@/components/catalog/ItemActions'
+import { ColorPicker } from '@/components/catalog/ColorPicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api'
+import { PALETTE } from '@/lib/palette'
 import type { Project, Workspace } from '@/lib/types'
-
-// Paleta para distinguir proyectos (la API acepta cualquier #RRGGBB; esto solo facilita elegir).
-// Son los 8 colores de la paleta de referencia de dataviz, en su orden: ese orden está validado
-// para que colores vecinos se distingan también con daltonismo (scripts/validate_palette.js).
-const PALETTE = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948']
 
 // Proyectos del espacio. Cada uno será la puerta a su hoja de tareas (fase 3).
 export function ProjectsCard({ workspace }: { workspace: Workspace }) {
@@ -111,32 +108,5 @@ export function ProjectsCard({ workspace }: { workspace: Workspace }) {
         </div>
       </CardContent>
     </Card>
-  )
-}
-
-function ColorPicker({
-  value,
-  onChange,
-  small = false,
-}: {
-  value: string
-  onChange: (color: string) => void
-  small?: boolean
-}) {
-  return (
-    <div className="flex gap-1" role="radiogroup" aria-label="Color">
-      {PALETTE.map((color) => (
-        <button
-          key={color}
-          type="button"
-          role="radio"
-          aria-checked={value.toLowerCase() === color}
-          aria-label={color}
-          onClick={() => onChange(color)}
-          className={`rounded-full ${small ? 'size-4' : 'size-6'} ${value.toLowerCase() === color ? 'ring-2 ring-ring ring-offset-2' : ''}`}
-          style={{ background: color }}
-        />
-      ))}
-    </div>
   )
 }

@@ -9,10 +9,12 @@ export function GroupedTable({
   groups,
   total,
   colorOf,
+  childColorOf,
 }: {
   groups: BreakdownGroup[]
   total: number
   colorOf: (key: string) => string
+  childColorOf: (key: string) => string
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const expandable = groups.some((g) => g.children.length > 0)
@@ -84,6 +86,7 @@ export function GroupedTable({
                     <td className="py-1.5 pr-3 pl-12">
                       <span className="flex items-center gap-2">
                         <span className="min-w-7 shrink-0 text-center text-xs tabular-nums">{child.entry_count}</span>
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: childColorOf(child.key) }} />
                         <span className="truncate text-foreground">{child.name}</span>
                       </span>
                     </td>

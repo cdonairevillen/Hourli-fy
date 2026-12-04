@@ -84,6 +84,8 @@ export type Subcategory = {
 export type Category = {
   id: string
   name: string
+  // Color de la label en las gráficas (#RRGGBB); sus sublabels usan tonos de este.
+  color: string
   archived: boolean
   subcategories: Subcategory[]
   // Personas asignadas a la label. Vacía = solo la ve el dueño.

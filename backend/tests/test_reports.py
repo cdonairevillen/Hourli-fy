@@ -399,3 +399,36 @@ def test_un_solo_valor_sigue_funcionando(make_client):
     data = entries(ana, ws, period=PERIOD, user_id=user_id(bea))
 
     assert data["total"] == 1
+
+
+def test_desglose_lleva_el_color_de_la_label(make_client):
+    ana, _, ws = team(make_client)
+    ana.patch(f"/api/workspaces/{ws['wid']}/categories/{ws['acto']}", json={"color": "#e34948"})
+
+    by_label = breakdown(ana, ws, period=PERIOD, group_by="category")
+    by_sub = breakdown(ana, ws, period=PERIOD, group_by="subcategory")
+    nested = breakdown(ana, ws, period=PERIOD, group_by="project", then_by="category")
+
+    colors = {g["name"]: g["color"] for g in by_label["groups"]}
+    assert colors["Acto 1"] == "#e34948"
+    # Las sublabels traen el color de su label (el front lo aclara en tonos).
+    assert by_sub["groups"][0]["color"] == "#e34948"
+    assert {c["name"]: c["color"] for c in nested["groups"][0]["children"]}["Acto 1"] == "#e34948"
+
+
+def test_labels_marcadas_se_suman_para_la_persona_elegida(make_client):
+    """Label + sublabel de otra label con una persona: lo que hizo en cada cosa, sumado (no los
+    registros que tengan "las dos", que no existen)."""
+    ana, bea, ws = team(make_client)
+
+    data = summary(
+        ana,
+        ws,
+        period=PERIOD,
+        user_id=[user_id(ana)],
+        category_id=[ws["gestion"]],
+        subcategory_id=[ws["personajes"]],
+    )
+
+    # Ana: 2 h en Personajes + 1 h en Gestión. Las 3 h de Bea no cuentan.
+    assert data["total_seconds"] == 3 * 3600

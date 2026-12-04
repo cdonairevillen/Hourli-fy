@@ -6,13 +6,14 @@ import {
   EditableName,
   ShowArchivedToggle,
 } from '@/components/catalog/ItemActions'
+import { ColorPicker } from '@/components/catalog/ColorPicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiGet, apiPatch, apiPost, apiPut } from '@/lib/api'
 import type { Category, Member, Subcategory, Workspace } from '@/lib/types'
 
-type CatalogChange = { name?: string; archived?: boolean }
+type CatalogChange = { name?: string; archived?: boolean; color?: string }
 
 // Labels (tipologías) del espacio con sus sublabels. Las crea el dueño y todos las usan al
 // registrar tareas en cualquier proyecto: "Acto 1 › Personajes 3D", "Gestión"...
@@ -90,6 +91,7 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
           <div key={category.id} className="flex flex-col gap-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-1 items-center gap-2">
+                <span className="size-3 shrink-0 rounded-full" style={{ background: category.color }} />
                 <EditableName
                   name={category.name}
                   canEdit={canEdit}
@@ -99,7 +101,14 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
                 {category.archived && <Badge variant="secondary">Archivada</Badge>}
               </div>
               {workspace.is_owner && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {canEdit && (
+                    <ColorPicker
+                      small
+                      value={category.color}
+                      onChange={(color) => updateCategory.mutate({ id: category.id, color })}
+                    />
+                  )}
                   <LabelPeople
                     userIds={category.user_ids}
                     members={members.data ?? []}

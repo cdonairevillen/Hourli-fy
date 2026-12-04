@@ -269,3 +269,42 @@ def test_espacio_archivado_se_lee_pero_no_se_modifica(make_client):
     assert ana.post(f"{base}/projects", json={"name": "X"}).status_code == 409
     assert ana.patch(f"{base}/projects/{project['id']}", json={"name": "X"}).status_code == 409
     assert ana.post(f"{base}/categories", json={"name": "X"}).status_code == 409
+
+
+# --- Color de las labels ---
+
+
+def test_labels_nuevas_toman_el_siguiente_color_de_la_paleta(make_client):
+    ana = make_client("ana")
+    wid = create_workspace(ana)["id"]
+
+    colors = [create_category(ana, wid, f"Label {i}")["color"] for i in range(9)]
+
+    assert colors[:3] == ["#2a78d6", "#eb6834", "#1baf7a"]
+    assert len(set(colors[:8])) == 8
+    assert colors[8] == colors[0]  # con más de 8, vuelve a empezar
+
+
+def test_label_con_color_elegido_y_cambiarlo(make_client):
+    ana = make_client("ana")
+    wid = create_workspace(ana)["id"]
+    base = f"/api/workspaces/{wid}/categories"
+
+    created = ana.post(base, json={"name": "Arte", "color": "#E34948"})
+    changed = ana.patch(f"{base}/{created.json()['id']}", json={"color": "#008300"})
+    listed = ana.get(base).json()
+
+    assert created.status_code == 201
+    assert created.json()["color"] == "#E34948"
+    assert changed.json()["color"] == "#008300"
+    assert listed[0]["color"] == "#008300"
+
+
+def test_color_de_label_no_valido_da_422(make_client):
+    ana = make_client("ana")
+    wid = create_workspace(ana)["id"]
+    base = f"/api/workspaces/{wid}/categories"
+    cid = create_category(ana, wid)["id"]
+
+    assert ana.post(base, json={"name": "Mal", "color": "rojo"}).status_code == 422
+    assert ana.patch(f"{base}/{cid}", json={"color": "#12345"}).status_code == 422

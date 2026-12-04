@@ -46,6 +46,9 @@ cd frontend && npm run lint && npm run build        # comprobar front
 - Admins (`ADMIN_EMAILS` en `.env`): panel SQLAdmin en `/admin`.
 - `time_entries.end_at IS NULL` = cronómetro en marcha; índice único parcial: uno por usuario.
 - La duración no se guarda: `end_at - start_at`.
+- Proyectos y labels tienen color (`#RRGGBB`); la paleta de 8 está en `frontend/src/lib/palette.ts`
+  y `services/catalog.py` (las labels nuevas toman el siguiente). Las sublabels usan tonos del de
+  su label.
 - Fechas en UTC en BD; se muestran en Europe/Madrid.
 - Importador de PDFs de Clockify (dueño en la pestaña Importar, admin en `/admin/import`):
   `services/clockify_pdf.py` (lector) + `services/clockify_import.py`. `time_entries.import_key`

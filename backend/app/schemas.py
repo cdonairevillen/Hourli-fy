@@ -170,8 +170,22 @@ class ProjectRead(BaseModel):
     created_at: datetime
 
 
+class CategoryCreate(BaseModel):
+    name: CatalogName
+    # Sin color, el siguiente de la paleta (services/catalog.py).
+    color: HexColor | None = None
+
+
+class CategoryUpdate(BaseModel):
+    """Solo se cambia lo que llega."""
+
+    name: CatalogName | None = None
+    color: HexColor | None = None
+    archived: bool | None = None
+
+
 class CatalogItemCreate(BaseModel):
-    """Crear una tipología o una subtipología: solo lleva nombre."""
+    """Crear una subtipología: solo lleva nombre."""
 
     name: CatalogName
 
@@ -191,6 +205,7 @@ class SubcategoryRead(BaseModel):
 class CategoryRead(BaseModel):
     id: uuid.UUID
     name: str
+    color: str
     archived: bool
     subcategories: list[SubcategoryRead]
     # Personas asignadas a la label. Vacía = solo la ve el dueño.
