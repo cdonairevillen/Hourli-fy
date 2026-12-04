@@ -2,7 +2,7 @@ from datetime import date
 
 from fastapi.testclient import TestClient
 
-from tests.test_catalog import create_category, create_project
+from tests.test_catalog import create_category, create_project, create_subcategory
 from tests.test_entries import create_manual, give_labels, setup_workspace, task
 from tests.test_workspaces import join, user_id
 
@@ -327,3 +327,75 @@ def test_solo_el_dueno_ve_el_desglose(make_client):
     response = bea.get(f"/api/workspaces/{ws['wid']}/reports/breakdown")
 
     assert response.status_code == 403
+
+
+# --- Filtros con varios valores (casillas) ---
+
+
+def test_varias_personas_suman_solo_las_marcadas(make_client):
+    ana, bea, ws = team(make_client)
+    cris = make_client("cris")
+    join(ana, cris, ws["wid"])  # Cris no ha registrado nada: marcarla no cambia el total
+
+    both = summary(ana, ws, period=PERIOD, user_id=[user_id(ana), user_id(bea)])
+    with_cris = summary(ana, ws, period=PERIOD, user_id=[user_id(bea), user_id(cris)])
+
+    assert both["total_seconds"] == 6 * 3600
+    assert with_cris["total_seconds"] == 3 * 3600
+    assert [u["name"] for u in with_cris["by_user"]] == ["Bea"]
+
+
+def test_varios_proyectos(make_client):
+    ana, _, ws = team(make_client)
+    otro = create_project(ana, ws["wid"], "Otro")["id"]
+    create_manual(ana, ws, "2026-10-07T08:00:00Z", "2026-10-07T12:00:00Z", project_id=otro)
+
+    one = summary(ana, ws, period=PERIOD, project_id=[otro])
+    two = summary(ana, ws, period=PERIOD, project_id=[otro, ws["project"]])
+
+    assert one["total_seconds"] == 4 * 3600
+    assert two["total_seconds"] == 10 * 3600
+
+
+def test_varias_labels_juntas(make_client):
+    """ "Arte" = Acto 1 + Gestión: la suma de las dos labels."""
+    ana, _, ws = team(make_client)
+
+    data = summary(ana, ws, period=PERIOD, category_id=[ws["acto"], ws["gestion"]])
+
+    assert data["total_seconds"] == 6 * 3600
+
+
+def test_label_entera_mas_sublabel_de_otra(make_client):
+    """Árbol de casillas: entra lo de Gestión (toda) O lo de la sublabel Personajes."""
+    ana, _, ws = team(make_client)
+    escenarios = create_subcategory(ana, ws["wid"], ws["acto"], "Escenarios")["id"]
+    create_manual(
+        ana,
+        ws,
+        "2026-10-07T08:00:00Z",
+        "2026-10-07T10:00:00Z",
+        subcategory_id=escenarios,
+    )
+
+    data = breakdown(
+        ana,
+        ws,
+        period=PERIOD,
+        group_by="subcategory",
+        category_id=[ws["gestion"]],
+        subcategory_id=[ws["personajes"]],
+    )
+
+    assert names_and_hours(data["groups"]) == [
+        ("Acto 1 › Personajes", 5),
+        ("Gestión › sin sublabel", 1),
+    ]
+
+
+def test_un_solo_valor_sigue_funcionando(make_client):
+    ana, bea, ws = team(make_client)
+
+    data = entries(ana, ws, period=PERIOD, user_id=user_id(bea))
+
+    assert data["total"] == 1

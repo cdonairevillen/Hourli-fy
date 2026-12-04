@@ -3,6 +3,24 @@
 Qué se añade o cambia en cada paso, y por qué. Lo más reciente arriba.
 Formato: `## AAAA-MM-DD · rama · resumen`, con una sección por commit.
 
+## 2026-12-05 · main · Filtros del panel con casillas: combinar personas, proyectos y labels
+
+Para ver el panel de muchas maneras: p. ej. cuánto se ha dedicado a «arte» (Animación 2D + 3D
+juntas), o solo lo de tres personas concretas.
+
+- **API**: los filtros de `/reports/*` admiten varios valores repitiendo el parámetro
+  (`?user_id=a&user_id=b`); uno solo sigue funcionando. En SQL, `IN (...)`.
+- **Labels en árbol**: un registro entra si su label está marcada (con cualquier sublabel o sin
+  ella) **o** si su sublabel está marcada. Así se mezcla «toda la 3D» con «solo Fondos de 2D».
+  Entre filtros distintos (personas, proyectos, labels) sigue siendo AND.
+- **Front** (`FilterPickers.tsx`, con el Popover de Radix): Personas, Proyectos y Labels pasan a
+  ser listas con casillas, con «Marcar todo» / «Quitar filtro» y buscador si la lista es larga.
+  Las labels van en árbol; una label con solo algunas sublabels marcadas sale «a medias», y con
+  todas marcadas cuenta como entera. Sustituye a los desplegables Label y Sublabel.
+- Una persona marcada sin horas no cambia el total. Barras, desglose, donut y lista de tareas
+  usan siempre la misma combinación.
+- 5 tests nuevos (236 en total). Revisado en el navegador con los datos demo.
+
 ## 2026-12-05 · main · `make dev` funciona en Windows
 
 - La API se lanza con `python -m fastapi dev` (Windows bloquea `fastapi.exe`, como `pytest.exe`).

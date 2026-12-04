@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { NativeSelect } from '@/components/NativeSelect'
 import { DailyHoursChart } from '@/components/reports/DailyHoursChart'
 import { DonutChart } from '@/components/reports/DonutChart'
+import { CheckListFilter, LabelTreeFilter } from '@/components/reports/FilterPickers'
 import { GroupedTable } from '@/components/reports/GroupedTable'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -19,8 +20,9 @@ const PAGE_SIZE = 50
 
 const DIMENSIONS = Object.keys(DIMENSION_LABELS) as ReportDimension[]
 
-// Panel del dueño: horas de todo el espacio con filtros. Periodo de 14 días (o rango), trabajador,
-// proyecto, label, sublabel y búsqueda en el nombre de la tarea.
+// Panel del dueño: horas de todo el espacio con filtros. Periodo de 14 días (o rango), personas,
+// proyectos y labels/sublabels (con casillas: se pueden combinar varias) y búsqueda en el nombre
+// de la tarea.
 export function ReportPanel({ workspace }: { workspace: Workspace }) {
   const wid = workspace.id
   const catalog = useCatalog(wid)
@@ -28,10 +30,13 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
   const [anchor, setAnchor] = useState(todayKey)
   const fortnight = fortnightOf(anchor)
   const [range, setRange] = useState({ from: fortnight.from, to: fortnight.to })
-  const [userId, setUserId] = useState('')
-  const [projectId, setProjectId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [subcategoryId, setSubcategoryId] = useState('')
+  // Filtros con casillas: vacío = sin filtrar.
+  const [userIds, setUserIds] = useState<string[]>([])
+  const [projectIds, setProjectIds] = useState<string[]>([])
+  const [labels, setLabels] = useState<{ categoryIds: string[]; subcategoryIds: string[] }>({
+    categoryIds: [],
+    subcategoryIds: [],
+  })
   const [search, setSearch] = useState('')
   // Cómo se agrupan las gráficas y la tabla del desglose ('' = sin segundo nivel).
   const [groupBy, setGroupBy] = useState<ReportDimension>('project')
@@ -45,10 +50,11 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
     params.set('from', range.from)
     params.set('to', range.to)
   }
-  if (userId) params.set('user_id', userId)
-  if (projectId) params.set('project_id', projectId)
-  if (categoryId) params.set('category_id', categoryId)
-  if (subcategoryId) params.set('subcategory_id', subcategoryId)
+  // Varios valores = el mismo parámetro repetido (?user_id=a&user_id=b).
+  for (const id of userIds) params.append('user_id', id)
+  for (const id of projectIds) params.append('project_id', id)
+  for (const id of labels.categoryIds) params.append('category_id', id)
+  for (const id of labels.subcategoryIds) params.append('subcategory_id', id)
   if (q) params.set('q', q)
   const query = params.toString()
   const rangeValid = mode === 'fortnight' || (range.from && range.to && range.from <= range.to)
@@ -90,7 +96,6 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
   for (const member of members.data ?? []) people.set(member.user_id, member.name)
   for (const user of summary.data?.by_user ?? []) people.set(user.user_id, user.name)
 
-  const selectedCategory = catalog.activeCategories.find((c) => c.id === categoryId)
   const total = summary.data?.total_seconds ?? 0
   const items = entries.data?.pages.flatMap((page) => page.items) ?? []
   const chart = buildSeries(breakdown.data?.groups ?? [])
@@ -131,52 +136,32 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
               </div>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <NativeSelect aria-label="Trabajador" value={userId} onChange={(e) => setUserId(e.target.value)}>
-              <option value="">Todas las personas</option>
-              {[...people].map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect aria-label="Proyecto" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">Todos los proyectos</option>
-              {catalog.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.archived ? ' (archivado)' : ''}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Label"
-              value={categoryId}
-              onChange={(e) => {
-                setCategoryId(e.target.value)
-                setSubcategoryId('')
-              }}
-            >
-              <option value="">Todas las labels</option>
-              {catalog.activeCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Sublabel"
-              value={subcategoryId}
-              disabled={!selectedCategory?.subcategories.length}
-              onChange={(e) => setSubcategoryId(e.target.value)}
-            >
-              <option value="">Todas las sublabels</option>
-              {selectedCategory?.subcategories.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </NativeSelect>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <CheckListFilter
+              label="Personas"
+              allText="Todas las personas"
+              countText={(n) => `${n} personas`}
+              options={[...people].map(([id, name]) => ({ id, name }))}
+              selected={userIds}
+              onChange={setUserIds}
+            />
+            <CheckListFilter
+              label="Proyectos"
+              allText="Todos los proyectos"
+              countText={(n) => `${n} proyectos`}
+              options={catalog.projects.map((p) => ({
+                id: p.id,
+                name: p.archived ? `${p.name} (archivado)` : p.name,
+              }))}
+              selected={projectIds}
+              onChange={setProjectIds}
+            />
+            <LabelTreeFilter
+              categories={catalog.activeCategories}
+              categoryIds={labels.categoryIds}
+              subcategoryIds={labels.subcategoryIds}
+              onChange={(categoryIds, subcategoryIds) => setLabels({ categoryIds, subcategoryIds })}
+            />
           </div>
           <Input
             value={search}

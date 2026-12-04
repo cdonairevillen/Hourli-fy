@@ -1,11 +1,11 @@
 """Filtros del panel: de los parámetros de la URL a las condiciones del WHERE."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, or_
 
 from app.models import TimeEntry
 from app.models.common import utc_now
@@ -60,14 +60,15 @@ def resolve_period(
 
 @dataclass
 class ReportFilters:
-    """Filtros ya resueltos. Todos se combinan con AND."""
+    """Filtros ya resueltos. Cada lista admite varios valores (vacía = sin filtrar) y los filtros
+    distintos se combinan con AND."""
 
     from_date: date
     to_date: date
-    user_id: uuid.UUID | None = None
-    project_id: uuid.UUID | None = None
-    category_id: uuid.UUID | None = None
-    subcategory_id: uuid.UUID | None = None
+    user_ids: list[uuid.UUID] = field(default_factory=list)
+    project_ids: list[uuid.UUID] = field(default_factory=list)
+    category_ids: list[uuid.UUID] = field(default_factory=list)
+    subcategory_ids: list[uuid.UUID] = field(default_factory=list)
     q: str | None = None
 
     def conditions(self, workspace_id: uuid.UUID) -> list[ColumnElement[bool]]:
@@ -82,14 +83,20 @@ class ReportFilters:
             TimeEntry.start_at >= local_day_start(self.from_date),
             TimeEntry.start_at < local_day_start(self.to_date + timedelta(days=1)),
         ]
-        if self.user_id is not None:
-            where.append(TimeEntry.user_id == self.user_id)
-        if self.project_id is not None:
-            where.append(TimeEntry.project_id == self.project_id)
-        if self.category_id is not None:
-            where.append(TimeEntry.category_id == self.category_id)
-        if self.subcategory_id is not None:
-            where.append(TimeEntry.subcategory_id == self.subcategory_id)
+        if self.user_ids:
+            where.append(TimeEntry.user_id.in_(self.user_ids))
+        if self.project_ids:
+            where.append(TimeEntry.project_id.in_(self.project_ids))
+        # Labels y sublabels son un árbol de casillas: entra lo que tenga una label marcada
+        # (con cualquier sublabel o sin ella) O una sublabel marcada. Así se puede juntar
+        # "toda la 3D" con "solo Fondos de 2D".
+        labels = []
+        if self.category_ids:
+            labels.append(TimeEntry.category_id.in_(self.category_ids))
+        if self.subcategory_ids:
+            labels.append(TimeEntry.subcategory_id.in_(self.subcategory_ids))
+        if labels:
+            where.append(or_(*labels))
         if self.q:
             # autoescape: un "%" o "_" escrito por el usuario se busca tal cual, no como comodín.
             where.append(TimeEntry.title.icontains(self.q, autoescape=True))

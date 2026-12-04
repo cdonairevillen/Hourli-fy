@@ -42,21 +42,22 @@ def get_report_filters(
     ] = None,
     from_date: Annotated[date | None, Query(alias="from")] = None,
     to_date: Annotated[date | None, Query(alias="to")] = None,
-    user_id: uuid.UUID | None = None,
-    project_id: uuid.UUID | None = None,
-    category_id: uuid.UUID | None = None,
-    subcategory_id: uuid.UUID | None = None,
+    # Cada uno admite varios valores repitiendo el parámetro: ?user_id=a&user_id=b.
+    user_id: Annotated[list[uuid.UUID], Query()] = [],  # noqa: B006 (FastAPI no la muta)
+    project_id: Annotated[list[uuid.UUID], Query()] = [],  # noqa: B006
+    category_id: Annotated[list[uuid.UUID], Query()] = [],  # noqa: B006
+    subcategory_id: Annotated[list[uuid.UUID], Query()] = [],  # noqa: B006
     q: Annotated[str | None, Query(max_length=200, description="Texto en el título")] = None,
 ) -> ReportFilters:
-    """Los filtros de la URL, comunes a las dos rutas del panel."""
+    """Los filtros de la URL, comunes a todas las rutas del panel."""
     start, end = resolve_period(period, from_date, to_date)
     return ReportFilters(
         from_date=start,
         to_date=end,
-        user_id=user_id,
-        project_id=project_id,
-        category_id=category_id,
-        subcategory_id=subcategory_id,
+        user_ids=user_id,
+        project_ids=project_id,
+        category_ids=category_id,
+        subcategory_ids=subcategory_id,
         q=q.strip() if q else None,
     )
 
