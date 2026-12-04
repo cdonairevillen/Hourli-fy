@@ -86,7 +86,7 @@ export type Category = {
   name: string
   archived: boolean
   subcategories: Subcategory[]
-  // Personas asignadas a la label. Vacía = la ve todo el mundo.
+  // Personas asignadas a la label. Vacía = solo la ve el dueño.
   user_ids: string[]
 }
 

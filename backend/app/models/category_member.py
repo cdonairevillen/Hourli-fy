@@ -7,8 +7,8 @@ from app.models.common import TZDateTime, utc_now
 
 
 class CategoryMember(SQLModel, table=True):
-    """Persona asignada a una label. Una label sin filas aquí la ve todo el mundo; con filas,
-    solo esas personas (y el dueño, que las ve todas). Sus sublabels van con ella."""
+    """Persona asignada a una label: solo la ven las personas asignadas (y el dueño, que las ve
+    todas). Una label sin filas aquí solo la ve el dueño. Sus sublabels van con ella."""
 
     __tablename__ = "category_members"
 

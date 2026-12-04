@@ -3,6 +3,29 @@
 Qué se añade o cambia en cada paso, y por qué. Lo más reciente arriba.
 Formato: `## AAAA-MM-DD · rama · resumen`, con una sección por commit.
 
+## 2026-12-04 · main · Panel con barras apiladas, desglose y donut; labels sin asignar ocultas
+
+**Panel del dueño**: los filtros se quedan igual; cambia cómo se ven los datos (estilo Clockify).
+
+- **Desglose** (`GET /reports/breakdown?group_by=…&then_by=…`, mismos filtros que `/summary`):
+  agrupa por proyecto, persona, label o sublabel, con un segundo nivel opcional, y da las horas de
+  cada grupo por día. Todo en SQL (GROUP BY); las sublabels vacías salen como «sin sublabel».
+- **Barras por día apiladas** por la agrupación elegida, con el total del día encima (si cabe) y
+  tooltip con el desglose. **Tabla agrupada** (nº de tareas, color, horas, %) que se despliega al
+  segundo nivel, y **donut** con el total en el centro. Sustituyen a las tarjetas «Por persona /
+  proyecto / label». Por defecto, Proyecto → Label.
+- **Colores**: los proyectos usan el suyo; personas y labels, una paleta de 8 tonos en orden fijo
+  (`--series-1…8` en `index.css`) pasada por el validador de daltonismo en claro y oscuro. Con más
+  de 8 grupos, los 7 mayores llevan color y el resto va a «Otros» (gris). El color se reparte por
+  nombre, no por puesto, para que no cambie al reordenarse (`lib/chartSeries.ts`).
+- Revisado en el navegador (claro, oscuro y móvil) con datos de prueba.
+
+**Labels**: una label sin nadie asignado ya no la ve todo el mundo, solo el dueño (menos lioso).
+La forma de trabajar: «Rellenar desde el historial» en `/admin/labels` y luego retoques a mano.
+Atajos para marcar a todos: «todos» por fila en el admin y «Marcar a todos» en «Personas».
+Los tests que registraban con un miembro ahora le asignan antes las labels (`give_labels`).
+- 7 tests nuevos del desglose (231 en total).
+
 ## 2026-12-04 · main · Labels asignadas a personas
 
 Para que quien trabaja en 2D no vea las labels de 3D (y al revés).

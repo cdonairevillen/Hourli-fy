@@ -7,16 +7,20 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import String, cast, func, null
 from sqlmodel import select
 
 from app.api.deps import OwnerAccess, SessionDep
-from app.models import Category, Project, TimeEntry, User
+from app.models import Category, Project, Subcategory, TimeEntry, User
 from app.schemas import (
+    BreakdownGroup,
     CategoryTotal,
+    DayGroupTotal,
     DayTotal,
     ProjectTotal,
+    ReportBreakdown,
+    ReportDimension,
     ReportEntriesPage,
     ReportEntry,
     ReportSummary,
@@ -108,6 +112,103 @@ def report_summary(session: SessionDep, access: OwnerAccess, filters: Filters) -
             CategoryTotal(category_id=i, name=n, total_seconds=int(t)) for i, n, t in by_category
         ],
         by_day=[DayTotal(day=d, total_seconds=int(t)) for d, t in by_day],
+    )
+
+
+# Cada forma de agrupar: (clave, nombre, color). Las claves van como texto para que las de
+# sublabel puedan ser "<label>:" cuando el registro no tiene sublabel.
+DIMENSIONS = {
+    "project": (cast(Project.id, String), Project.name, Project.color),
+    "user": (cast(User.id, String), User.name, None),
+    "category": (cast(Category.id, String), Category.name, None),
+    "subcategory": (
+        func.coalesce(
+            cast(TimeEntry.subcategory_id, String),
+            func.concat(cast(TimeEntry.category_id, String), ":"),
+        ),
+        func.concat(Category.name, " › ", func.coalesce(Subcategory.name, "sin sublabel")),
+        None,
+    ),
+}
+
+
+@router.get("/breakdown")
+def report_breakdown(
+    session: SessionDep,
+    access: OwnerAccess,
+    filters: Filters,
+    group_by: ReportDimension = "project",
+    then_by: ReportDimension | None = None,
+) -> ReportBreakdown:
+    """Horas agrupadas por proyecto, persona, label o sublabel (y, opcionalmente, un segundo
+    nivel dentro de cada grupo), más las horas de cada grupo por día para apilar las barras."""
+    if then_by == group_by:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "El segundo nivel tiene que ser otro"
+        )
+    where = filters.conditions(access.workspace.id)
+
+    def joined(*columns):
+        """SELECT de esas columnas con las cuatro tablas unidas siempre: así cualquier
+        agrupación sirve con la misma consulta."""
+        return (
+            select(*columns)
+            .select_from(TimeEntry)
+            .join(Project, Project.id == TimeEntry.project_id)
+            .join(User, User.id == TimeEntry.user_id)
+            .join(Category, Category.id == TimeEntry.category_id)
+            .outerjoin(Subcategory, Subcategory.id == TimeEntry.subcategory_id)
+            .where(*where)
+        )
+
+    levels = [DIMENSIONS[group_by]] + ([DIMENSIONS[then_by]] if then_by else [])
+    columns = []
+    grouping = []
+    # Con nombre propio cada columna: si no, dos cast(... AS VARCHAR) se confunden en la fila.
+    for level, (key, name, color) in enumerate(levels):
+        columns += [
+            key.label(f"key{level}"),
+            name.label(f"name{level}"),
+            (color if color is not None else null()).label(f"color{level}"),
+        ]
+        grouping += [key, name] + ([color] if color is not None else [])
+    rows = session.exec(
+        joined(*columns, TOTAL.label("total"), func.count().label("count")).group_by(*grouping)
+    ).all()
+
+    # El GROUP BY da filas planas (grupo, subgrupo): aquí se montan en árbol.
+    groups: dict[str, BreakdownGroup] = {}
+    for row in rows:
+        total, count = int(row[-2]), row[-1]
+        group = groups.setdefault(
+            row[0],
+            BreakdownGroup(key=row[0], name=row[1], color=row[2], total_seconds=0, entry_count=0),
+        )
+        group.total_seconds += total
+        group.entry_count += count
+        if then_by:
+            group.children.append(
+                BreakdownGroup(
+                    key=row[3], name=row[4], color=row[5], total_seconds=total, entry_count=count
+                )
+            )
+    ordered = sorted(groups.values(), key=lambda g: (-g.total_seconds, g.name))
+    for group in ordered:
+        group.children.sort(key=lambda g: (-g.total_seconds, g.name))
+
+    local_day = func.date(func.timezone(str(LOCAL_TZ), TimeEntry.start_at))
+    first_key = levels[0][0]
+    by_day = session.exec(
+        joined(local_day, first_key.label("key"), TOTAL)
+        .group_by(local_day, first_key)
+        .order_by(local_day)
+    ).all()
+
+    return ReportBreakdown(
+        group_by=group_by,
+        then_by=then_by,
+        groups=ordered,
+        by_day=[DayGroupTotal(day=d, key=k, total_seconds=int(t)) for d, k, t in by_day],
     )
 
 

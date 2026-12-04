@@ -329,7 +329,7 @@ def handle_labels_page(params, form) -> dict:
         step = form.get("step") if form is not None else None
         try:
             if step == "save":
-                # Casillas marcadas: "label:persona". Una label sin ninguna queda para todos.
+                # Casillas marcadas: "label:persona". Una label sin ninguna solo la usa el dueño.
                 ids = session.exec(active_categories.with_only_columns(Category.id)).all()
                 wanted: dict[uuid.UUID, set] = {category_id: set() for category_id in ids}
                 for value in form.getlist("assign"):

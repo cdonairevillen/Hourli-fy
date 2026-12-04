@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 
 from app.models import TimeEntry, User
-from tests.test_entries import create_manual, setup_workspace, task
+from tests.test_entries import create_manual, give_labels, setup_workspace, task
 from tests.test_workspaces import create_workspace, join, user_id
 
 
@@ -43,6 +43,7 @@ def test_sus_horas_siguen_en_el_panel_sin_nombre(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     create_manual(bea, ws, "2026-10-05T08:00:00Z", "2026-10-05T10:00:00Z")
 
     bea.delete("/api/auth/me")
@@ -61,6 +62,7 @@ def test_se_para_su_cronometro(make_client, db: Session):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     bea.post(f"/api/workspaces/{ws['wid']}/timer/start", json=task(ws))
 
     bea.delete("/api/auth/me")

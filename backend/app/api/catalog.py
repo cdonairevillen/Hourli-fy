@@ -243,7 +243,7 @@ def update_category(
 def update_category_members(
     category_id: uuid.UUID, body: CategoryMembersUpdate, session: SessionDep, access: OwnerAccess
 ) -> CategoryRead:
-    """El dueño decide quién usa la label: sustituye la lista entera. Vacía = todo el mundo."""
+    """El dueño decide quién usa la label: sustituye la lista entera. Vacía = solo el dueño."""
     ensure_writable(access)
     category = get_category(session, access, category_id)
     wanted = set(body.user_ids)

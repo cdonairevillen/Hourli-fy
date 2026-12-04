@@ -1,6 +1,6 @@
 {% extends "sqladmin/layout.html" %}
 {# Labels por persona (ver LabelsAdmin en app/admin.py): elegir espacio → tabla labels × miembros
-   con casillas. Una label sin ninguna casilla la ve todo el mundo; el dueño usa siempre todas. #}
+   con casillas. Solo ven una label las personas marcadas; el dueño usa siempre todas. #}
 {% block content %}
 <div class="container-xl py-3">
   <h2 class="mb-3">Labels por persona</h2>
@@ -33,8 +33,8 @@
     <a href="{{ request.url.path }}">cambiar de espacio</a>
   </p>
   <p class="text-secondary">
-    Marca quién puede usar cada label (y sus sublabels). Una label sin ninguna casilla la ve todo
-    el mundo. El dueño no sale en la tabla: usa siempre todas.
+    Marca quién puede usar cada label (y sus sublabels). Una label sin ninguna casilla no la ve
+    nadie más que el dueño, que no sale en la tabla porque usa siempre todas.
   </p>
 
   {% if not categories %}
@@ -59,7 +59,10 @@
           {% for category in categories %}
           {% set people = assigned.get(category.id, []) %}
           <tr>
-            <td>{{ category.name }}</td>
+            <td>
+              {{ category.name }}
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" onclick="toggleRow(this)">todos</button>
+            </td>
             {% for member in members %}
             <td class="text-center">
               <input class="form-check-input" type="checkbox" name="assign"
@@ -68,7 +71,7 @@
                      {% if member.id in people %}checked{% endif %}>
             </td>
             {% endfor %}
-            <td class="text-secondary">{% if people %}{{ people | length }} persona(s){% else %}Todos{% endif %}</td>
+            <td class="text-secondary">{% if people %}{{ people | length }} persona(s){% else %}Nadie{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -78,14 +81,13 @@
   </form>
 
   <form method="post" class="card"
-        onsubmit="return confirm('Cada persona quedará asignada a las labels con las que ya tiene horas. Las labels usadas dejarán de verlas quienes no las hayan usado. ¿Seguir?')">
+        onsubmit="return confirm('Cada persona quedará asignada a las labels con las que ya tiene horas. ¿Seguir?')">
     <input type="hidden" name="step" value="history">
     <div class="card-body">
       <h3>Rellenar desde el historial</h3>
       <p class="text-secondary mb-2">
         Asigna a cada persona las labels con las que ya ha registrado horas en este espacio. Solo
-        añade, no quita a nadie. Ojo: una label que estaba para todos pasa a ser solo de quienes la
-        han usado. Después puedes corregirlo con las casillas.
+        añade, no quita a nadie. Después puedes completarlo con las casillas.
       </p>
       <button class="btn btn-secondary" type="submit">Rellenar desde el historial</button>
     </div>
@@ -93,4 +95,12 @@
   {% endif %}
   {% endif %}
 </div>
+<script>
+  // "todos" de una fila: marca a todas las personas en esa label (o las desmarca si ya estaban).
+  function toggleRow(button) {
+    const boxes = button.closest("tr").querySelectorAll('input[type="checkbox"]');
+    const allChecked = [...boxes].every((box) => box.checked);
+    boxes.forEach((box) => { box.checked = !allChecked; });
+  }
+</script>
 {% endblock %}

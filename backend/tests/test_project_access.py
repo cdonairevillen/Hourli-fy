@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from tests.test_catalog import create_project
-from tests.test_entries import create_manual, setup_workspace, task
+from tests.test_entries import create_manual, give_labels, setup_workspace, task
 from tests.test_workspaces import join, user_id
 
 TIMES = ("2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z")
@@ -61,6 +61,7 @@ def test_no_recibe_los_proyectos_que_se_crean_despues(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
 
     create_project(ana, ws["wid"], "Quijote")
 
@@ -71,6 +72,7 @@ def test_registra_en_su_proyecto_pero_no_en_otro(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
     base = f"/api/workspaces/{ws['wid']}"
 
     in_lorca = create_manual(bea, ws, *TIMES, project_id=ws["lorca"])
@@ -91,6 +93,7 @@ def test_no_puede_mover_una_tarea_a_otro_proyecto(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
     entry = create_manual(bea, ws, *TIMES, project_id=ws["lorca"])
 
     response = bea.patch(f"/api/entries/{entry['id']}", json={"project_id": ws["cervantes"]})
@@ -103,6 +106,7 @@ def test_invitacion_al_espacio_da_todos_los_proyectos(make_client):
     bea = make_client("bea")
 
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
 
     assert visible_projects(bea, ws["wid"]) == ["Cervantes", "Lorca"]
 
@@ -111,6 +115,7 @@ def test_otra_invitacion_a_proyecto_suma_ese_proyecto(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
 
     accept(bea, invite(ana, ws["wid"], ws["cervantes"]))
     create_project(ana, ws["wid"], "Quijote")
@@ -122,6 +127,7 @@ def test_invitacion_al_espacio_amplia_a_un_miembro_limitado(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
 
     accept(bea, invite(ana, ws["wid"]))
 
@@ -144,6 +150,7 @@ def test_miembros_muestran_su_acceso(make_client):
     ana, ws = company(make_client)
     bea, cris = make_client("bea"), make_client("cris")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
     join(ana, cris, ws["wid"])
 
     members = {m["name"]: m for m in ana.get(f"/api/workspaces/{ws['wid']}/members").json()}
@@ -160,6 +167,7 @@ def test_cambiar_el_acceso_de_un_miembro(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     url = f"/api/workspaces/{ws['wid']}/members/{user_id(bea)}/access"
 
     limited = ana.put(url, json={"all_projects": False, "project_ids": [ws["cervantes"]]})
@@ -176,6 +184,7 @@ def test_quitar_acceso_mantiene_sus_horas_en_el_panel(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     entry = create_manual(bea, ws, *TIMES, project_id=ws["lorca"])
 
     ana.put(
@@ -195,6 +204,7 @@ def test_acceso_con_proyecto_ajeno_o_por_quien_no_es_dueno(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     other = setup_workspace(ana)
     url = f"/api/workspaces/{ws['wid']}/members/{user_id(bea)}/access"
 
@@ -213,10 +223,12 @@ def test_expulsado_vuelve_solo_con_lo_que_diga_el_link(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
     accept(bea, invite(ana, ws["wid"], ws["cervantes"]))
     ana.delete(f"/api/workspaces/{ws['wid']}/members/{user_id(bea)}")
 
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
 
     assert visible_projects(bea, ws["wid"]) == ["Lorca"]
 
@@ -225,6 +237,7 @@ def test_transferir_a_un_miembro_limitado_le_da_todo(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
 
     ana.patch(f"/api/workspaces/{ws['wid']}", json={"owner_id": user_id(bea)})
 
@@ -288,6 +301,7 @@ def test_solo_el_dueno_borra_proyectos(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
 
     assert bea.delete(f"/api/workspaces/{ws['wid']}/projects/{ws['lorca']}").status_code == 403
 
@@ -296,6 +310,7 @@ def test_borrar_espacio_sin_horas_con_todo_lo_suyo(make_client):
     ana, ws = company(make_client)
     bea = make_client("bea")
     accept(bea, invite(ana, ws["wid"], ws["lorca"]))
+    give_labels(ana, ws["wid"], bea)
     token = invite(ana, ws["wid"])
 
     response = ana.delete(f"/api/workspaces/{ws['wid']}")
@@ -318,6 +333,7 @@ def test_borrar_espacio_solo_el_dueno(make_client):
     ana, ws = company(make_client)
     bea, intruso = make_client("bea"), make_client("intruso")
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
 
     assert bea.delete(f"/api/workspaces/{ws['wid']}").status_code == 403
     assert intruso.delete(f"/api/workspaces/{ws['wid']}").status_code == 404

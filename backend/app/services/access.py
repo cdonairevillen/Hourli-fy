@@ -99,7 +99,7 @@ def revoke_projects(
 
 def category_user_ids(session: Session, workspace_id: uuid.UUID) -> dict:
     """Personas asignadas a cada label del espacio (una consulta para todas). Una label que no
-    aparece no tiene a nadie asignado: es para todos."""
+    aparece no tiene a nadie asignado: solo la usa el dueño."""
     rows = session.exec(
         select(CategoryMember.category_id, CategoryMember.user_id)
         .join(Category, Category.id == CategoryMember.category_id)
@@ -114,15 +114,11 @@ def category_user_ids(session: Session, workspace_id: uuid.UUID) -> dict:
 def can_use_category(
     session: Session, workspace: Workspace, user_id: uuid.UUID, category_id: uuid.UUID
 ) -> bool:
-    """El dueño usa todas; los demás, las que no tienen a nadie asignado o las que tienen a él."""
+    """El dueño usa todas; los demás, solo las que tienen asignadas. Una label sin nadie asignado
+    solo la usa el dueño."""
     if workspace.owner_id == user_id:
         return True
-    assigned = set(
-        session.exec(
-            select(CategoryMember.user_id).where(CategoryMember.category_id == category_id)
-        ).all()
-    )
-    return not assigned or user_id in assigned
+    return session.get(CategoryMember, (category_id, user_id)) is not None
 
 
 def revoke_categories(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
@@ -153,8 +149,8 @@ def transfer_categories(
 def replace_category_users(
     session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID, user_ids: set
 ) -> None:
-    """Sustituye las personas asignadas a una label (vacío = todo el mundo). 422 si alguna no es
-    miembro activo del espacio. Hace falta commit después."""
+    """Sustituye las personas asignadas a una label (vacío = nadie salvo el dueño). 422 si alguna
+    no es miembro activo del espacio. Hace falta commit después."""
     members = set(
         session.exec(
             select(Membership.user_id).where(
@@ -179,7 +175,6 @@ def assign_categories_from_history(session: Session, workspace: Workspace) -> in
     tiene horas en el espacio. Solo añade: no quita a nadie. Devuelve cuántas asignaciones son
     nuevas. Hace falta commit después.
 
-    Ojo: una label que estaba abierta (sin nadie) pasa a ser solo de quienes la han usado.
     """
     used = session.exec(
         select(TimeEntry.category_id, TimeEntry.user_id)

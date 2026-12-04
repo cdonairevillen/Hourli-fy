@@ -193,12 +193,12 @@ class CategoryRead(BaseModel):
     name: str
     archived: bool
     subcategories: list[SubcategoryRead]
-    # Personas asignadas a la label. Vacía = la ve todo el mundo.
+    # Personas asignadas a la label. Vacía = solo la ve el dueño.
     user_ids: list[uuid.UUID] = []
 
 
 class CategoryMembersUpdate(BaseModel):
-    """Quién puede usar una label: la lista entera (vacía = todo el mundo)."""
+    """Quién puede usar una label: la lista entera (vacía = solo el dueño)."""
 
     user_ids: list[uuid.UUID]
 
@@ -302,6 +302,38 @@ class ReportSummary(BaseModel):
     by_project: list[ProjectTotal]
     by_category: list[CategoryTotal]
     by_day: list[DayTotal]
+
+
+# Por qué se puede agrupar el desglose del panel.
+ReportDimension = Literal["project", "user", "category", "subcategory"]
+
+
+class BreakdownGroup(BaseModel):
+    """Un grupo del desglose (p. ej. un proyecto) y, si se pidió segundo nivel, sus subgrupos."""
+
+    # Id del proyecto, persona o label. En sublabels, el de la sublabel o "<label>:" si no tiene.
+    key: str
+    name: str
+    # Solo los proyectos tienen color propio; el resto lo pone la app con su paleta.
+    color: str | None
+    total_seconds: int
+    entry_count: int
+    children: list["BreakdownGroup"] = []
+
+
+class DayGroupTotal(BaseModel):
+    """Horas de un grupo (del primer nivel) en un día: para apilar las barras por día."""
+
+    day: date
+    key: str
+    total_seconds: int
+
+
+class ReportBreakdown(BaseModel):
+    group_by: ReportDimension
+    then_by: ReportDimension | None
+    groups: list[BreakdownGroup]
+    by_day: list[DayGroupTotal]
 
 
 class ReportEntry(TimeEntryRead):

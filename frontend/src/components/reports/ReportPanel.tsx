@@ -2,16 +2,22 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { NativeSelect } from '@/components/NativeSelect'
 import { DailyHoursChart } from '@/components/reports/DailyHoursChart'
+import { DonutChart } from '@/components/reports/DonutChart'
+import { GroupedTable } from '@/components/reports/GroupedTable'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { apiGet } from '@/lib/api'
 import { useCatalog } from '@/lib/catalog'
-import type { ReportEntriesPage, ReportSummary } from '@/lib/reports'
+import { buildSeries } from '@/lib/chartSeries'
+import { DIMENSION_LABELS } from '@/lib/reports'
+import type { ReportBreakdown, ReportDimension, ReportEntriesPage, ReportSummary } from '@/lib/reports'
 import { addDays, dayKeyOf, formatDay, formatDuration, formatTime, fortnightOf, todayKey } from '@/lib/time'
 import type { Member, Workspace } from '@/lib/types'
 
 const PAGE_SIZE = 50
+
+const DIMENSIONS = Object.keys(DIMENSION_LABELS) as ReportDimension[]
 
 // Panel del dueño: horas de todo el espacio con filtros. Periodo de 14 días (o rango), trabajador,
 // proyecto, label, sublabel y búsqueda en el nombre de la tarea.
@@ -27,6 +33,9 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
   const [categoryId, setCategoryId] = useState('')
   const [subcategoryId, setSubcategoryId] = useState('')
   const [search, setSearch] = useState('')
+  // Cómo se agrupan las gráficas y la tabla del desglose ('' = sin segundo nivel).
+  const [groupBy, setGroupBy] = useState<ReportDimension>('project')
+  const [thenBy, setThenBy] = useState<ReportDimension | ''>('category')
   const q = useDebounced(search.trim(), 400)
 
   const params = new URLSearchParams()
@@ -48,6 +57,16 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
     queryKey: ['report', wid, 'summary', query],
     queryFn: () => apiGet<ReportSummary>(`/workspaces/${wid}/reports/summary?${query}`),
     enabled: !!rangeValid,
+  })
+  const breakdown = useQuery({
+    queryKey: ['report', wid, 'breakdown', query, groupBy, thenBy],
+    queryFn: () =>
+      apiGet<ReportBreakdown>(
+        `/workspaces/${wid}/reports/breakdown?${query}&group_by=${groupBy}${thenBy ? `&then_by=${thenBy}` : ''}`,
+      ),
+    enabled: !!rangeValid,
+    // Al cambiar filtros o agrupación se sigue viendo lo anterior (atenuado) hasta que llega.
+    placeholderData: (previous) => previous,
   })
   const entries = useInfiniteQuery({
     queryKey: ['report', wid, 'entries', query],
@@ -74,6 +93,7 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
   const selectedCategory = catalog.activeCategories.find((c) => c.id === categoryId)
   const total = summary.data?.total_seconds ?? 0
   const items = entries.data?.pages.flatMap((page) => page.items) ?? []
+  const chart = buildSeries(breakdown.data?.groups ?? [])
 
   return (
     <div className="flex flex-col gap-6">
@@ -172,38 +192,73 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
       {summary.data && (
         <>
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-semibold tabular-nums">{formatDuration(total)} h</span>
+            <span className="text-3xl font-semibold whitespace-nowrap tabular-nums">{formatDuration(total)} h</span>
             <span className="text-muted-foreground">
               en {summary.data.entry_count} tareas · {formatDay(summary.data.from_date)} – {formatDay(summary.data.to_date)}
             </span>
           </div>
-          <Card>
-            <CardContent className="pt-6">
-              <DailyHoursChart
-                from={summary.data.from_date}
-                to={summary.data.to_date}
-                byDay={summary.data.by_day}
-                dimmed={summary.isFetching}
-              />
-            </CardContent>
-          </Card>
-          <div className="grid gap-4 md:grid-cols-3">
-            <TotalsCard
-              title="Por persona"
-              total={total}
-              rows={summary.data.by_user.map((u) => ({ key: u.user_id, name: u.name, seconds: u.total_seconds }))}
-            />
-            <TotalsCard
-              title="Por proyecto"
-              total={total}
-              rows={summary.data.by_project.map((p) => ({ key: p.project_id, name: p.name, color: p.color, seconds: p.total_seconds }))}
-            />
-            <TotalsCard
-              title="Por label"
-              total={total}
-              rows={summary.data.by_category.map((c) => ({ key: c.category_id, name: c.name, seconds: c.total_seconds }))}
-            />
-          </div>
+          {breakdown.data && (
+            <>
+              <Card>
+                <CardContent className="pt-6">
+                  <DailyHoursChart
+                    from={summary.data.from_date}
+                    to={summary.data.to_date}
+                    byDay={breakdown.data.by_day}
+                    chart={chart}
+                    dimmed={summary.isFetching || breakdown.isFetching}
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-center gap-2">
+                  <CardTitle className="w-full sm:mr-auto sm:w-auto">Desglose</CardTitle>
+                  {/* Cada texto va pegado a su desplegable: en móvil bajan juntos de línea. */}
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    Agrupar por
+                    <NativeSelect
+                      aria-label="Agrupar por"
+                      className="w-auto"
+                      value={groupBy}
+                      onChange={(e) => {
+                        const next = e.target.value as ReportDimension
+                        setGroupBy(next)
+                        if (thenBy === next) setThenBy('')
+                      }}
+                    >
+                      {DIMENSIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {DIMENSION_LABELS[d]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    y luego
+                    <NativeSelect
+                      aria-label="Segundo nivel"
+                      className="w-auto"
+                      value={thenBy}
+                      onChange={(e) => setThenBy(e.target.value as ReportDimension | '')}
+                    >
+                      <option value="">Nada</option>
+                      {DIMENSIONS.filter((d) => d !== groupBy).map((d) => (
+                        <option key={d} value={d}>
+                          {DIMENSION_LABELS[d]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                </CardHeader>
+                <CardContent
+                  className={`grid items-start gap-6 transition-opacity md:grid-cols-[1fr_220px] ${breakdown.isFetching ? 'opacity-60' : ''}`}
+                >
+                  <GroupedTable groups={breakdown.data.groups} total={total} colorOf={chart.colorOf} />
+                  <DonutChart series={chart.series} total={total} />
+                </CardContent>
+              </Card>
+            </>
+          )}
         </>
       )}
 
@@ -261,52 +316,6 @@ export function ReportPanel({ workspace }: { workspace: Workspace }) {
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-function TotalsCard({
-  title,
-  rows,
-  total,
-}: {
-  title: string
-  rows: { key: string; name: string; color?: string; seconds: number }[]
-  total: number
-}) {
-  const max = Math.max(...rows.map((row) => row.seconds), 0)
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-1 text-sm">
-        {rows.length === 0 && <p className="text-muted-foreground">Sin horas.</p>}
-        {rows.map((row) => (
-          <div key={row.key} className="flex flex-col gap-1 py-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate">{row.name}</span>
-              <span className="shrink-0 font-mono tabular-nums">
-                {formatDuration(row.seconds)}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {total ? Math.round((row.seconds / total) * 100) : 0}%
-                </span>
-              </span>
-            </div>
-            {/* Barra fina proporcional al mayor de la lista. Proyectos: su color (identidad);
-                personas y labels: el color único de serie. El texto nunca va en color. */}
-            <div className="h-2">
-              <div
-                className="h-full rounded-r-[4px]"
-                style={{
-                  width: `${max ? (row.seconds / max) * 100 : 0}%`,
-                  background: row.color ?? 'var(--series-1)',
-                }}
-              />
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
   )
 }
 

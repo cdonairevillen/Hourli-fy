@@ -3,7 +3,7 @@
 from fastapi.testclient import TestClient
 
 from tests.test_catalog import create_project
-from tests.test_entries import create_manual, setup_workspace
+from tests.test_entries import create_manual, give_labels, setup_workspace
 from tests.test_workspaces import join, user_id
 
 
@@ -43,6 +43,7 @@ def test_solo_las_mias_y_de_ese_proyecto(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     other = create_project(ana, ws["wid"], "Anuncio")["id"]
     create_manual(ana, ws, "2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z", title="De Ana")
     create_manual(bea, ws, "2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z", title="De Bea")
@@ -76,6 +77,7 @@ def test_proyecto_sin_acceso_o_espacio_ajeno_da_404(make_client):
     ana, bea, intruso = make_client("ana"), make_client("bea"), make_client("intruso")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     other = create_project(ana, ws["wid"], "Anuncio")["id"]
     ana.put(
         f"/api/workspaces/{ws['wid']}/members/{user_id(bea)}/access",

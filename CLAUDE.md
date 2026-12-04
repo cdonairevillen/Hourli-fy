@@ -38,8 +38,8 @@ cd frontend && npm run lint && npm run build        # comprobar front
 - Roles por espacio: el dueño es `workspaces.owner_id`; máx. 5 espacios propios sin archivar.
 - Acceso por proyecto: `memberships.all_projects` (todos) o filas en `project_members`; las reglas
   están en `services/access.py` y un proyecto sin acceso da 404.
-- Labels por persona: una label sin filas en `category_members` es de todos; con filas, solo
-  de esas personas (el dueño usa todas). Se comprueba al registrar (`validate_catalog`) y la app
+- Labels por persona: solo ven una label las personas con fila en `category_members` (el dueño
+  usa todas); sin filas, nadie más que el dueño. Se comprueba al registrar (`validate_catalog`) y la app
   filtra los desplegables (`myCategories` en `lib/catalog.ts`). En el admin, `/admin/labels`
   (tabla de casillas y «Rellenar desde el historial»).
 - Login con email + contraseña (argon2) o con Google → JWT propio en cookie `httpOnly`.

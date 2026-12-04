@@ -32,10 +32,10 @@ export function useCatalog(wid: string) {
   const activeCategories = (categories.data ?? [])
     .filter((c) => !c.archived)
     .map((c) => ({ ...c, subcategories: c.subcategories.filter((s) => !s.archived) }))
-  // Las que puedo elegir al registrar: el dueño todas; los demás, las abiertas (sin nadie
-  // asignado) y las asignadas a mí. La API lo vuelve a comprobar al guardar.
+  // Las que puedo elegir al registrar: el dueño todas; los demás, solo las asignadas a mí.
+  // La API lo vuelve a comprobar al guardar.
   const myCategories = activeCategories.filter(
-    (c) => isOwner || c.user_ids.length === 0 || (!!me.data && c.user_ids.includes(me.data.id)),
+    (c) => isOwner || (!!me.data && c.user_ids.includes(me.data.id)),
   )
 
   // "Acto 1 › Personajes" o solo "Gestión".

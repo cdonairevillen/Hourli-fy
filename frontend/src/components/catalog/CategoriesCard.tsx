@@ -156,8 +156,8 @@ export function CategoriesCard({ workspace }: { workspace: Workspace }) {
   )
 }
 
-// Quién puede usar la label (solo lo ve el dueño). Sin nadie marcado la ve todo el mundo; con
-// alguien marcado, solo esas personas (el dueño siempre puede usarlas todas). Las sublabels van
+// Quién puede usar la label (solo lo ve el dueño). Solo la ven las personas marcadas; sin nadie
+// marcado, nadie más que el dueño (que siempre puede usarlas todas). Las sublabels van
 // con su label.
 function LabelPeople({
   userIds,
@@ -178,7 +178,7 @@ function LabelPeople({
   const people = members.filter((m) => !m.is_owner)
   const names = userIds.map((id) => members.find((m) => m.user_id === id)?.name ?? '¿?')
   const summary =
-    userIds.length === 0 ? 'Todos' : names.length <= 2 ? names.join(', ') : `${names.length} personas`
+    userIds.length === 0 ? 'nadie' : names.length <= 2 ? names.join(', ') : `${names.length} personas`
 
   function toggle(id: string, checked: boolean) {
     setSelected(checked ? [...selected, id] : selected.filter((s) => s !== id))
@@ -202,9 +202,20 @@ function LabelPeople({
       {open && (
         <div className="absolute right-0 z-10 mt-1 flex w-64 flex-col gap-2 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-md">
           <p className="text-xs text-muted-foreground">
-            Sin nadie marcado, la ve todo el mundo. Marca personas para que solo la vean ellas.
+            Solo la ven las personas marcadas (tú siempre la ves).
           </p>
           {people.length === 0 && <p className="text-muted-foreground">Aún no hay más miembros.</p>}
+          {people.length > 1 && (
+            <button
+              type="button"
+              className="self-start text-xs underline underline-offset-2"
+              onClick={() =>
+                setSelected(selected.length === people.length ? [] : people.map((m) => m.user_id))
+              }
+            >
+              {selected.length === people.length ? 'Desmarcar a todos' : 'Marcar a todos'}
+            </button>
+          )}
           <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
             {people.map((m) => (
               <label key={m.user_id} className="flex items-center gap-2">

@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 from app.models import TimeEntry
 from app.models.common import utc_now
 from tests.test_catalog import create_category, create_project, create_subcategory
-from tests.test_workspaces import create_workspace, join
+from tests.test_workspaces import create_workspace, join, user_id
 
 
 def setup_workspace(client: TestClient) -> dict:
@@ -23,6 +23,18 @@ def setup_workspace(client: TestClient) -> dict:
         "personajes": personajes["id"],
         "gestion": gestion["id"],
     }
+
+
+def give_labels(owner: TestClient, wid: str, *members: TestClient) -> None:
+    """Asigna a esas personas todas las labels del espacio (sin asignar, solo las usa el dueño)."""
+    ids = [user_id(member) for member in members]
+    for category in owner.get(f"/api/workspaces/{wid}/categories").json():
+        user_ids = sorted(set(category["user_ids"]) | set(ids))
+        response = owner.put(
+            f"/api/workspaces/{wid}/categories/{category['id']}/members",
+            json={"user_ids": user_ids},
+        )
+        assert response.status_code == 200, response.text
 
 
 def task(ws: dict, **overrides) -> dict:
@@ -167,6 +179,7 @@ def test_personas_distintas_pueden_coincidir(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     create_manual(ana, ws, "2026-10-05T08:00:00Z", "2026-10-05T10:00:00Z")
 
     create_manual(bea, ws, "2026-10-05T08:00:00Z", "2026-10-05T10:00:00Z")
@@ -218,6 +231,7 @@ def test_listado_por_proyecto_y_solo_lo_mio(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     other_project = create_project(ana, ws["wid"], "Anuncio")["id"]
     create_manual(ana, ws, "2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z", title="Peli")
     create_manual(
@@ -321,6 +335,7 @@ def test_nadie_toca_registros_ajenos(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     entry_bea = create_manual(bea, ws, "2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z")
 
     assert ana.patch(f"/api/entries/{entry_bea['id']}", json={"title": "X"}).status_code == 404
@@ -331,6 +346,7 @@ def test_expulsado_no_toca_sus_registros_del_espacio(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     entry = create_manual(bea, ws, "2026-10-05T08:00:00Z", "2026-10-05T09:00:00Z")
     bea_id = bea.get("/api/auth/me").json()["id"]
     ana.delete(f"/api/workspaces/{ws['wid']}/members/{bea_id}")
@@ -463,6 +479,7 @@ def test_cronometros_de_personas_distintas_son_independientes(make_client):
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
 
     ana.post(f"/api/workspaces/{ws['wid']}/timer/start", json=task(ws))
     bea.post(f"/api/workspaces/{ws['wid']}/timer/start", json=task(ws))

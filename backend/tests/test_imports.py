@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.models import Category, Subcategory, TimeEntry, User
 from tests.test_clockify_pdf import FakeEntry, build_clockify_pdf
+from tests.test_entries import give_labels
 from tests.test_workspaces import create_workspace, join, user_id
 
 
@@ -262,6 +263,7 @@ def test_reclamar_con_solapes_no_mueve_nada(make_client, db: Session):
     ana, marta = make_client("ana"), make_client("marta")
     wid, members = import_ghosts(ana)
     join(ana, marta, wid)
+    give_labels(ana, wid, marta)
     project_id = members["Marta Núñez"]["project_ids"][0]
     category_id = db.exec(select(Category.id).where(Category.name == "Reuniones")).one()
     # Marta ya tiene una tarea a la misma hora que una del fantasma (10:00 Madrid = 09:00 UTC).

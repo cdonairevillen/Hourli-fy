@@ -3,7 +3,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from tests.test_catalog import create_category, create_project
-from tests.test_entries import create_manual, setup_workspace, task
+from tests.test_entries import create_manual, give_labels, setup_workspace, task
 from tests.test_workspaces import join, user_id
 
 # Un día del periodo de 14 días del 26-sep al 9-oct de 2026, donde caen las horas de team().
@@ -18,6 +18,7 @@ def team(make_client) -> tuple[TestClient, TestClient, dict]:
     ana, bea = make_client("ana"), make_client("bea")
     ws = setup_workspace(ana)
     join(ana, bea, ws["wid"])
+    give_labels(ana, ws["wid"], bea)
     create_manual(ana, ws, "2026-10-05T08:00:00Z", "2026-10-05T10:00:00Z", title="Animar a Pepe")
     create_manual(
         ana,
@@ -233,3 +234,96 @@ def test_no_mezcla_espacios(make_client):
 
     assert summary(ana, ws, period=PERIOD)["total_seconds"] == 6 * 3600
     assert summary(ana, other, period=PERIOD)["total_seconds"] == 4 * 3600
+
+
+# --- Desglose (agrupar por) ---
+
+
+def breakdown(client: TestClient, ws: dict, **params) -> dict:
+    response = client.get(f"/api/workspaces/{ws['wid']}/reports/breakdown", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def names_and_hours(groups: list[dict]) -> list[tuple[str, float]]:
+    return [(g["name"], g["total_seconds"] / 3600) for g in groups]
+
+
+def test_desglose_por_proyecto_por_defecto(make_client):
+    ana, _, ws = team(make_client)
+
+    data = breakdown(ana, ws, period=PERIOD)
+
+    assert data["group_by"] == "project" and data["then_by"] is None
+    [group] = data["groups"]
+    assert (group["name"], group["total_seconds"], group["entry_count"]) == (
+        "Película",
+        6 * 3600,
+        3,
+    )
+    assert group["color"].startswith("#")
+    assert group["children"] == []
+
+
+def test_desglose_por_persona_luego_label(make_client):
+    ana, bea, ws = team(make_client)
+
+    data = breakdown(ana, ws, period=PERIOD, group_by="user", then_by="category")
+
+    assert names_and_hours(data["groups"]) == [("Ana", 3), ("Bea", 3)]
+    ana_group, bea_group = data["groups"]
+    assert ana_group["key"] == user_id(ana) and ana_group["color"] is None
+    assert names_and_hours(ana_group["children"]) == [("Acto 1", 2), ("Gestión", 1)]
+    assert names_and_hours(bea_group["children"]) == [("Acto 1", 3)]
+
+
+def test_desglose_por_sublabel_incluye_sin_sublabel(make_client):
+    ana, _, ws = team(make_client)
+
+    data = breakdown(ana, ws, period=PERIOD, group_by="subcategory")
+
+    assert names_and_hours(data["groups"]) == [
+        ("Acto 1 › Personajes", 5),
+        ("Gestión › sin sublabel", 1),
+    ]
+    assert data["groups"][0]["key"] == ws["personajes"]
+    assert data["groups"][1]["key"] == f"{ws['gestion']}:"
+
+
+def test_desglose_por_dia_y_grupo(make_client):
+    ana, _, ws = team(make_client)
+
+    data = breakdown(ana, ws, period=PERIOD, group_by="category")
+
+    assert [(d["day"], d["key"], d["total_seconds"] / 3600) for d in data["by_day"]] == [
+        ("2026-10-05", ws["acto"], 5),
+        ("2026-10-06", ws["gestion"], 1),
+    ]
+
+
+def test_desglose_respeta_los_filtros(make_client):
+    ana, bea, ws = team(make_client)
+
+    data = breakdown(ana, ws, period=PERIOD, group_by="category", user_id=user_id(bea))
+
+    assert names_and_hours(data["groups"]) == [("Acto 1", 3)]
+    assert sum(d["total_seconds"] for d in data["by_day"]) == 3 * 3600
+
+
+def test_desglose_con_agrupacion_no_valida_da_422(make_client):
+    ana, _, ws = team(make_client)
+    base = f"/api/workspaces/{ws['wid']}/reports/breakdown"
+
+    unknown = ana.get(base, params={"period": PERIOD, "group_by": "color"})
+    repeated = ana.get(base, params={"period": PERIOD, "group_by": "user", "then_by": "user"})
+
+    assert unknown.status_code == 422
+    assert repeated.status_code == 422
+
+
+def test_solo_el_dueno_ve_el_desglose(make_client):
+    _, bea, ws = team(make_client)
+
+    response = bea.get(f"/api/workspaces/{ws['wid']}/reports/breakdown")
+
+    assert response.status_code == 403

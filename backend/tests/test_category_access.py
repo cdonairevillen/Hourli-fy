@@ -35,14 +35,18 @@ def post_entry(client: TestClient, ws: dict, **overrides):
     return client.post(f"/api/workspaces/{ws['wid']}/entries", json=manual(ws, *TIMES, **overrides))
 
 
-def test_label_sin_asignar_es_para_todos(make_client):
+def test_label_sin_asignar_solo_la_usa_la_duena(make_client):
     ana, bea, _, ws = team(make_client)
 
+    by_bea = post_entry(bea, ws)
+
     assert assigned(ana, ws) == {ws["acto"]: [], ws["gestion"]: []}
-    assert post_entry(bea, ws).status_code == 201
+    assert by_bea.status_code == 422
+    assert by_bea.json()["detail"] == "Esa label no está asignada a ti"
+    assert post_entry(ana, ws).status_code == 201
 
 
-def test_asignar_y_volver_a_abrir(make_client):
+def test_asignar_y_quitar(make_client):
     ana, bea, _, ws = team(make_client)
     bea_id = user_id(bea)
 
@@ -71,12 +75,10 @@ def test_solo_registra_con_la_label_quien_la_tiene_asignada(make_client):
 
     by_bea = post_entry(bea, ws)
     by_carlos = post_entry(carlos, ws)
-    open_label = post_entry(carlos, ws, category_id=ws["gestion"], subcategory_id=None)
 
     assert by_bea.status_code == 201, by_bea.text
     assert by_carlos.status_code == 422
     assert by_carlos.json()["detail"] == "Esa label no está asignada a ti"
-    assert open_label.status_code == 201, open_label.text
 
 
 def test_cronometro_tambien_respeta_la_asignacion(make_client):
@@ -99,8 +101,10 @@ def test_la_duena_usa_todas_las_labels(make_client):
 def test_editar_un_registro_antiguo_tras_quitarle_la_label(make_client):
     """Como con una label archivada: lo que ya tiene se puede seguir editando."""
     ana, bea, _, ws = team(make_client)
+    assign(ana, ws, ws["acto"], user_id(bea))
+    assign(ana, ws, ws["gestion"], user_id(bea))
     entry = post_entry(bea, ws).json()
-    assign(ana, ws, ws["acto"], user_id(ana))
+    assign(ana, ws, ws["acto"])
 
     retitled = bea.patch(f"/api/entries/{entry['id']}", json={"title": "Otro nombre"})
     moved = bea.patch(f"/api/entries/{entry['id']}", json={"category_id": ws["gestion"]})
@@ -183,7 +187,7 @@ def test_admin_guarda_las_casillas(make_client, admin_email):  # noqa: F811
 
     assert response.status_code == 200, response.text
     assert "Guardado." in response.text
-    # Lo no marcado se queda sin nadie: Gestión vuelve a ser para todos.
+    # Lo no marcado se queda sin nadie (solo la dueña).
     assert assigned(ana, ws) == {ws["acto"]: [user_id(bea)], ws["gestion"]: []}
 
 
@@ -199,7 +203,9 @@ def test_admin_no_asigna_a_quien_no_es_miembro(make_client, admin_email):  # noq
 
 def test_admin_rellena_desde_el_historial(make_client, admin_email):  # noqa: F811
     ana, bea, carlos, ws = team(make_client)
+    assign(ana, ws, ws["acto"], user_id(bea))
     post_entry(bea, ws)  # Bea ha usado Acto 1
+    assign(ana, ws, ws["acto"])  # y luego se le quitó
     post_entry(ana, ws, category_id=ws["gestion"], subcategory_id=None)  # la dueña no cuenta
     assign(ana, ws, ws["acto"], user_id(carlos))  # lo que ya había se conserva
 
